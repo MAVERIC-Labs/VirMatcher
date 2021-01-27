@@ -163,13 +163,6 @@ SeqIO.write(records_to_write, viruses_fp, 'fasta')  # wrap=None
 
 all_host_mapping_dfs = []
 
-# virus_mapping_df = pd.DataFrame().from_dict(sequence_ids, orient='index', columns=['old_name'])
-
-# Wrapping mapping information between new, renamed viruses and the original
-virus_mapping_dir = os.path.join(virus_dir, 'mapping_files')
-if not os.path.exists(virus_mapping_dir):
-    os.mkdir(virus_mapping_dir)
-
 # Way too many directories...
 domains = ['Archaea', 'Bacteria']
 for domain in domains:
@@ -267,7 +260,7 @@ for domain in domains:
     print('Writing all renamed host files to single file')
     all_contigs = list(itertools.chain.from_iterable(taxa_level_mapping.values()))
 
-    hosts_fp = os.path.join(hosts_dir, 'Hosts.fna')  # TODO Technically, should be in "HostS_files"
+    hosts_fp = os.path.join(hosts_dir, 'Hosts.fna')
     SeqIO.write(all_contigs, hosts_fp, 'fasta')
 
     host_mapping_fp = os.path.join(hosts_dir, 'Host_mapping.tsv')
@@ -304,7 +297,6 @@ for domain in domains:
 
     # Run prophage BLAST
     # Make BLAST DB
-    # makeblastdb -in Hosts.fna -dbtype nucl -out Hosts
     host_db_fp = os.path.join(hosts_dir, os.path.basename(hosts_fp).rsplit('.', 1)[0])
 
     exts = ['nin', 'nhr', 'nsq']
@@ -407,10 +399,6 @@ for domain in domains:
 
     # Now do the exact same thing for hosts # TODO Create function
     # Reformat virus, split into 5K batches, run each batch, then run tRNA-Scan on each batch
-    group_hosts_dir = os.path.join(hosts_dir, 'Hosts_split')
-
-    if not os.path.isdir(group_hosts_dir):
-        os.mkdir(group_hosts_dir)
 
     mode = 'A' if domain == 'Archaea' else 'B'
 
@@ -696,6 +684,9 @@ for domain in domains:
                 print(f'Removing temporary directory: {tmp_dir}')
                 shutil.rmtree(tmp_dir)
 
+    print(f'Removing taxonomy directories created for taxon-aware WIsH runs...')
+    shutil.rmtree(host_taxonomies_dir)
+
 # Once everything is done, need to integrate everything
 final_results_dir = os.path.join(output_dir, 'results')
 if not os.path.exists(final_results_dir):
@@ -825,4 +816,16 @@ def replace_host_domains(host_id):
 results_df['Original Host'] = results_df['Predicted host'].map(replace_host_domains)
 
 # Save everything
-results_df.to_csv(os.path.join(final_results_dir, 'VirMatcher_Summary_Predictions.tsv'), sep='\t', index=False)
+final_results_fp = os.path.join(final_results_dir, 'VirMatcher_Summary_Predictions.tsv')
+print(f'Saving final results file to: {final_results_fp}')
+results_df.to_csv(final_results_fp, sep='\t', index=False)
+
+# Clean up!
+if os.path.basename(decoy_virus_dir) == 'tmp_decoy_viruses':
+    print(f'Removing temporary decoy viruses')
+    shutil.rmtree(decoy_virus_dir)
+
+print('Removing individual virus directory')
+shutil.rmtree(viruses_dir)
+
+# TODO Remove host files as well
