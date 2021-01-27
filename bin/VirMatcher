@@ -1,19 +1,19 @@
 #!/usr/bin/env python
 
-import os
-import pandas as pd
 import argparse
+import itertools
 import multiprocessing as mp
-from Bio import SeqIO
-from glob import glob
+import os
 import shutil
 import subprocess
-import itertools
-from tqdm import tqdm
-import psutil
+from glob import glob
+import pandas as pd
 import pkg_resources
+import psutil
+from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import SeqFeature, FeatureLocation
+from tqdm import tqdm
 
 pd.set_option('display.max_rows', 100)
 pd.set_option('display.max_columns', 10)
@@ -102,11 +102,10 @@ def check_and_create_dir(dir_path):
 cpu_count = str(psutil.cpu_count(logical=True))  # str for subprocess typeerror
 print(f'There are {cpu_count} CPUs identified. If this is incorrect, you should set them with --threads.')
 
-db_root = pkg_resources.resource_filename('data', 'tRNAs/')
+db_root_trna = pkg_resources.resource_filename('data', 'tRNAs/')
+db_root_decoys = pkg_resources.resource_filename('data', 'decoy_viruses/')
 
 output_dir = check_and_create_dir(os.path.abspath(args.output_dir))
-
-decoy_virus_taxonomy_fp = os.path.abspath(args.decoy_virus_taxonomy_fp)
 
 bacterial_taxonomy = os.path.abspath(args.bacteria_taxonomy_fp)
 archaeal_taxonomy = os.path.abspath(args.archaea_taxonomy_fp)
@@ -114,7 +113,15 @@ archaeal_taxonomy = os.path.abspath(args.archaea_taxonomy_fp)
 bacterial_host_dir = os.path.abspath(args.bacteria_host_dir)
 archaeal_host_dir = os.path.abspath(args.archaea_host_dir)
 
-decoy_virus_dir = os.path.abspath(args.decoy_virus_dir)
+try:
+    decoy_virus_taxonomy_fp = os.path.abspath(args.decoy_virus_taxonomy_fp)
+    decoy_virus_dir = os.path.abspath(args.decoy_virus_dir)
+except ValueError:  # Doesn't exist
+    print(f'WARNING: No decoy virus taxonomy OR directory found, will use backup.')
+    decoy_virus_taxonomy_fp = os.path.join(db_root_decoys, 'Decoy_viruses_host_tax.tsv')
+
+    decoy_virus_dir = os.path.join(output_dir, 'tmp_decoy_viruses')
+    shutil.unpack_archive(os.path.join(db_root_decoys, 'Decoy_viral_genomes.tar.gz'), decoy_virus_dir)
 
 # Re-organized virus section. Originally, viruses were handled in Archaea, and then alluded to in Bacteria
 virus_dir = os.path.join(output_dir, 'Virus_files')
@@ -727,7 +734,7 @@ blast_out_fp = os.path.join(final_results_dir, 'VIRUSES_tRNAs_vs_Promiscuous_tRN
 promiscious_tRNAs_headers = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qcovs', 'qstart', 'qend',
                              'sstart', 'send', 'evalue', 'bitscore']
 if not os.path.exists(blast_out_fp):
-    promiscious_tRNAs_db = os.path.join(db_root, '00_Promiscuous_tRNAs')
+    promiscious_tRNAs_db = os.path.join(db_root_trna, '00_Promiscuous_tRNAs')
     virus_trnas_fp = os.path.join(virus_dir, 'Viruses_tRNA_clean.fasta')  # QUERY!
     host_blast_cmd = ['blastn', '-query', virus_trnas_fp, '-db', promiscious_tRNAs_db, '-out',
                       blast_out_fp, '-outfmt', f"6 {' '.join(promiscious_tRNAs_headers)}",
