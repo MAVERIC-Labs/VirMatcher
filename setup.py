@@ -11,7 +11,9 @@ setuptools.setup(name='VirMatcher',
                  package_data={'data': ['tRNAs/00_Promiscuous_tRNAs.fasta',
                                         'tRNAs/00_Promiscuous_tRNAs.nhr',
                                         'tRNAs/00_Promiscuous_tRNAs.nin',
-                                        'tRNAs/00_Promiscuous_tRNAs.nsq'
+                                        'tRNAs/00_Promiscuous_tRNAs.nsq',
+                                        'decoy_viruses/Decoy_viruses_host_tax.tsv',
+                                        'decoy_viruses/Decoy_viral_genomes.tar.gz'
                                         ]},
                  scripts=['bin/VirMatcher', 'bin/Aggregator_combine_results.R', 'bin/ComputeNullParameters_R2.py'],
                  install_requires=[
