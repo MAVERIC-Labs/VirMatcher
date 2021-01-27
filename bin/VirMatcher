@@ -116,7 +116,7 @@ archaeal_host_dir = os.path.abspath(args.archaea_host_dir)
 try:
     decoy_virus_taxonomy_fp = os.path.abspath(args.decoy_virus_taxonomy_fp)
     decoy_virus_dir = os.path.abspath(args.decoy_virus_dir)
-except ValueError:  # Doesn't exist
+except TypeError:  # Doesn't exist, NoneType
     print(f'WARNING: No decoy virus taxonomy OR directory found, will use backup.')
     decoy_virus_taxonomy_fp = os.path.join(db_root_decoys, 'Decoy_viruses_host_tax.tsv')
 
