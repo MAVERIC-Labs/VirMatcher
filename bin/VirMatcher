@@ -785,6 +785,9 @@ combine_cmd = ['Rscript', os.path.join(final_results_dir, 'Aggregator_combine_re
 
 execute(combine_cmd)
 
+# Clean up
+os.remove(os.path.join(final_results_dir, 'Aggregator_combine_results.R'))
+
 # Rename results
 results_fp = os.path.join(final_results_dir, 'final_DT5.tsv')
 results_df = pd.read_csv(results_fp, header=0, index_col=None, delimiter='\t')
