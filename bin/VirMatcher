@@ -780,7 +780,7 @@ prediction_df.to_csv(os.path.join(final_results_dir, 'Prediction_pval_lt0.05.lis
 
 # Combine results
 r_aggregator = shutil.which('Aggregator_combine_results.R')
-shutil.copyfile(r_aggregator, final_results_dir)
+shutil.copy(r_aggregator, final_results_dir)
 combine_cmd = ['Rscript', os.path.join(final_results_dir, 'Aggregator_combine_results.R')]
 
 execute(combine_cmd)
