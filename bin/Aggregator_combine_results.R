@@ -8,11 +8,6 @@ library(here)
 proj_dir <- here()
 setwd(proj_dir)
 
-CRISPR_dir <- proj_dir
-Prophage_dir <- proj_dir
-tRNA_dir <- proj_dir
-WIsH_dir <- proj_dir
-
 ### Grabbing results from CRISPR ########################################
 CRISPR_DT <- data.table(name = character(),
                      score = numeric(),
