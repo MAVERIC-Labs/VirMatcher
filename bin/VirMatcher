@@ -779,9 +779,9 @@ prediction_df = pd.concat(prediction_dfs, ignore_index=True)
 prediction_df.to_csv(os.path.join(final_results_dir, 'Prediction_pval_lt0.05.list'), index=False)
 
 # Combine results
-os.chdir(final_results_dir)
 r_aggregator = shutil.which('Aggregator_combine_results.R')
-combine_cmd = ['Rscript', r_aggregator]
+shutil.copyfile(r_aggregator, final_results_dir)
+combine_cmd = ['Rscript', os.path.join(final_results_dir, 'Aggregator_combine_results.R')]
 
 execute(combine_cmd)
 
