@@ -147,7 +147,7 @@ trna_subset_df.index = pd.MultiIndex.from_arrays(trna_subset_df[['Host', 'Virus'
 wish_fp = project_dir / 'Prediction_pval_lt0.05.list'
 
 wish_header = ['Virus', 'Host', 'LogLikelihood', 'WIsH_pval']
-wish_df = pd.read_csv(wish_fp, header=0, names=wish_header, index_col=None, delimiter='\t')
+wish_df = pd.read_csv(wish_fp, header=0, names=wish_header, index_col=None, delimiter=',')
 
 # WTH
 wish_df = wish_df[wish_df['Virus'] != 'Phage']
