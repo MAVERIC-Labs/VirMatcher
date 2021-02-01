@@ -1,7 +1,7 @@
 import setuptools
 
 setuptools.setup(name='VirMatcher',
-                 version='0.1.7',
+                 version='0.1.8',
                  description='VirMatcher',
                  url='https://bitbucket.org/MAVERIClab/VirMatcher',
                  author=['Benjamin Bolduc', 'Ahmed Zayed'],
@@ -15,7 +15,10 @@ setuptools.setup(name='VirMatcher',
                                         'decoy_viruses/Decoy_viruses_host_tax.tsv',
                                         'decoy_viruses/Decoy_viral_genomes.tar.gz'
                                         ]},
-                 scripts=['bin/VirMatcher', 'bin/Aggregator_combine_results.R', 'bin/ComputeNullParameters_R2.py'],
+                 scripts=['bin/VirMatcher',
+                          'bin/Aggregator_combine_results.R',
+                          'bin/ComputeNullParameters_R2.py',
+                          'bin/ResultsAggregator.py'],
                  install_requires=[
                      'biopython>=1.72',
                      'pandas>=1.1.3',

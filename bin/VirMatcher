@@ -53,6 +53,9 @@ others = parser.add_argument_group('Additional Options')
 
 others.add_argument('-t', '--threads', dest='cpu_count', default=psutil.cpu_count(logical=False))
 
+others.add_argument('-p', '--python-aggregator', dest='python_aggregator', action='store_true',
+                    help="Enable the use of the python version of the R script aggregator. EXPERIMENTAL!!!")
+
 args = parser.parse_args()
 
 
@@ -779,17 +782,23 @@ prediction_df = pd.concat(prediction_dfs, ignore_index=True)
 prediction_df.to_csv(os.path.join(final_results_dir, 'Prediction_pval_lt0.05.list'), index=False)
 
 # Combine results
-r_aggregator = shutil.which('Aggregator_combine_results.R')
-shutil.copy(r_aggregator, final_results_dir)
-combine_cmd = ['Rscript', os.path.join(final_results_dir, 'Aggregator_combine_results.R')]
+if args.python_aggregator:
+    print('Enabling python aggregator...')
+    combine_cmd = ['ResultsAggregator.py', final_results_dir]
+    results_fp = os.path.join(final_results_dir, 'aggregator_table.tsv')
+else:
+    os.chdir(final_results_dir)
+    r_aggregator = shutil.which('Aggregator_combine_results.R')
+    combine_cmd = ['Rscript', r_aggregator]
+    results_fp = os.path.join(final_results_dir, 'final_DT5.tsv')
 
 execute(combine_cmd)
 
 # Clean up
-os.remove(os.path.join(final_results_dir, 'Aggregator_combine_results.R'))
+if not args.python_aggregator:
+    os.remove(os.path.join(final_results_dir, 'Aggregator_combine_results.R'))
 
 # Rename results
-results_fp = os.path.join(final_results_dir, 'final_DT5.tsv')
 results_df = pd.read_csv(results_fp, header=0, index_col=None, delimiter='\t')
 
 # Viruses
