@@ -155,6 +155,10 @@ wish_df['WIsH_pval'] = pd.to_numeric(wish_df['WIsH_pval'])
 
 wish_df = wish_df[wish_df['WIsH_pval'] < 0.05]  # LESS THAN ONLY
 
+wish_df = wish_df.sort_values(by=['WIsH_pval'], ascending=True)
+
+wish_df = wish_df.drop_duplicates(subset=['Virus', 'Host'], keep='first')
+
 # Scoring
 wish_df['WIsH_score'] = 0.5
 for i, df in wish_df.iterrows():
