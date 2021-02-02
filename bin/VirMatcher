@@ -828,7 +828,7 @@ def replace_host_domains(host_id):
 results_df['Original Host'] = results_df['Predicted host'].map(replace_host_domains)
 
 # Save everything
-final_results_fp = os.path.join(final_results_dir, 'VirMatcher_Summary_Predictions.tsv')
+final_results_fp = os.path.join(output_dir, 'VirMatcher_Summary_Predictions.tsv')
 print(f'Saving final results file to: {final_results_fp}')
 results_df.to_csv(final_results_fp, sep='\t', index=False)
 
