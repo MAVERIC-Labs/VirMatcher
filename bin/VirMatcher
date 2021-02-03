@@ -802,7 +802,7 @@ if not args.python_aggregator:
 results_df = pd.read_csv(results_fp, header=0, index_col=None, delimiter='\t')
 
 # Viruses
-results_df['Viral population'] = results_df['Viral population'].rename(sequence_ids)
+results_df['Original Viral population'] = results_df['Viral population'].replace(sequence_ids, regex=False)
 
 # Hosts
 all_host_mapping_df = pd.concat(all_host_mapping_dfs, ignore_index=True)

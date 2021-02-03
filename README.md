@@ -104,6 +104,8 @@ The theory behind VirMatcher was previously published in:
 
 If you'd like to cite this repository for the python "version," feel free to do so.
 
+B. Bolduc and A. Zayed, py-VirMatcher, (2020), BitBucket repository, https://bitbucket.org/MAVERICLab/virmatcher/
+
 ### Supporting Citations
 
 These tools help make VirMatcher possible:
