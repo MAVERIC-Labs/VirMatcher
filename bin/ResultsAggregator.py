@@ -2,6 +2,7 @@
 import sys
 from pathlib import Path
 import pandas as pd
+from pandas.errors import ParserError
 
 pd.set_option('display.max_rows', 100)
 pd.set_option('display.max_columns', 10)
@@ -41,18 +42,14 @@ crispr_merged_df['CRISPR_score'] = 0
 for i, df in crispr_merged_df.iterrows():
     score = 0
     if df['Number_of_CRISPR_matches'] >= 1:
-        score += df['Number_of_CRISPR_matches'] + 2
-    # if df['Max_number_of_mismatches'] == 1:
-    #     score = 2
-    # Line 46? Clearly affects mismatches
-    # TODO Except for single CRISPR_matches with a single mismatch, the above works, but there's two more lines to do
+        score += df['Number_of_CRISPR_matches'] + 2  # 1st perfect match = 3, then +1 for each additional
+    if df['Max_number_of_mismatches'] == 1:
+        score -= 1
 
     crispr_merged_df.loc[i, 'CRISPR_score'] = score
 
 # Will need to do this eventually
 crispr_merged_df.index = pd.MultiIndex.from_arrays(crispr_merged_df[['Host', 'Virus']].values.T)
-
-# print(crispr_merged_df.sort_values(by='CRISPR_score', ascending=False))
 
 prophage_fp = project_dir / 'Prophageblast_Viruses_vs_Hosts.bln'
 prophage_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qstart', 'qend', 'sstart', 'send',
@@ -147,7 +144,10 @@ trna_subset_df.index = pd.MultiIndex.from_arrays(trna_subset_df[['Host', 'Virus'
 wish_fp = project_dir / 'Prediction_pval_lt0.05.list'
 
 wish_header = ['Virus', 'Host', 'LogLikelihood', 'WIsH_pval']
-wish_df = pd.read_csv(wish_fp, header=0, names=wish_header, index_col=None, delimiter=',')
+try:
+    wish_df = pd.read_csv(wish_fp, header=0, names=wish_header, index_col=None, delimiter=',')
+except ParserError:
+    wish_df = pd.read_csv(wish_fp, header=0, names=wish_header, index_col=None, delimiter='\t')
 
 # WTH
 wish_df = wish_df[wish_df['Virus'] != 'Phage']
