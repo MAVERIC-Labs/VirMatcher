@@ -89,6 +89,8 @@ maximum, but on some systems it may report the incorrect cores. If that occurs, 
 **--python-aggregator** (New, experimental): Switch to a python-based aggregator of the final BLAST, CRISPR, tRNA and WIsH results. 
 This is slower than the R script *and may have minor tRNA scoring inconsistencies*.
 
+*Note: The fasta-formatted files must end in the extension "\*.fasta". This will be fixed in future versions.*
+
 ## Outputs
 
 A single tab-delimited file, "VirMatcher_Summary_Predictions.tsv" will be produced in the output directory. This file 
