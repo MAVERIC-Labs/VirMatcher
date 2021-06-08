@@ -91,6 +91,49 @@ This is slower than the R script *and may have minor tRNA scoring inconsistencie
 
 *Note: The fasta-formatted files must end in the extension "\*.fasta". This will be fixed in future versions.*
 
+## Processing methodology
+
+Getting data into the right format for VirMatcher can be tricky and cause issues if not done correctly.
+
+Below is an example of how to prepare data:
+
+The first thing to do is run GTDB-Tk. GTDB-Tk requires each genome (or bin) to be placed into its own file.
+
+Then split the host file(s) into an individual sequence and/or bin.
+
+Run GTDB-Tk
+
+```bash
+gtdbtk classify_wf --extension fasta --genome_dir <input_dir> --out_dir <output_dir> --pplacer_cpus <cpus>
+```
+
+Next, we need to parse the results. There are two files that should be generated.
+
+```bash
+gtdbtk.ar122.summary.tsv
+gtdbtk.bac120.summary.tsv
+```
+
+For each of these files, create two new tsv files with the genome name and its genus *for each domain*
+
+```text
+genomeA genusA
+genomeB genusA
+genomeC genusB
+```
+
+So, to summarize. You should have 2 tsv files. One for Archaea, one for Bacteria.
+
+Afterward, split the individual fasta files (those used for GTDB-Tk) into two directories, each directory specific for 
+the domain
+
+Then, run VirMatcher.
+
+```bash
+VirMatcher -v <virus file> --archaea-host-dir <archaea directory> --archaea-taxonomy <taxonomy file> --bacteria-host-dir <bacteria directory> --bacteria-taxonomy <taxonomy file> --threads <threads to use> -o <output directory> --python-aggregator
+```
+
+
 ## Outputs
 
 A single tab-delimited file, "VirMatcher_Summary_Predictions.tsv" will be produced in the output directory. This file 
