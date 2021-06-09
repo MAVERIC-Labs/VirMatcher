@@ -655,7 +655,7 @@ for domain in domains:
             predict_result_fps = [os.path.join(agg_null_results_dir, fn) for fn in fns]
             if not all(os.path.exists(fp) for fp in predict_result_fps):
                 wish_predict_cmd = ['WIsH', '-c', 'predict', '-t', cpu_count, '-g', agg_decoy_viruses_dir,
-                                    '-m', agg_host_model_dir, '-r', agg_null_results_dir, '-b']
+                                    '-m', agg_host_model_dir, '-r', agg_null_results_dir, '-b', '1']
 
                 execute(wish_predict_cmd)
 
@@ -669,7 +669,7 @@ for domain in domains:
             if not os.path.exists(matrix_pval_fp):
 
                 wish_final_predict_cmd = ['WIsH', '-c', 'predict', '-t', cpu_count, '-g', viruses_dir, '-m',
-                                          agg_host_model_dir, '-r', wish_prediction_result_dir, '-b', '-p', '-n',
+                                          agg_host_model_dir, '-r', wish_prediction_result_dir, '-b', '1', '-p', '-n',
                                           f'{agg_null_results_dir}/nullParameters.tsv']
 
                 execute(wish_final_predict_cmd)
