@@ -855,14 +855,14 @@ for analysis_type in analysis_types:
         blast_fp = os.path.join(main_prediction_dir, analysis_type)
 
         if 'tRNAs' in analysis_type:
-            crispr_blast_df = pd.read_csv(blast_fp, header=None, index_col=None, names=tRNA_headers)
+            blast_df = pd.read_csv(blast_fp, header=None, index_col=None, names=tRNA_headers)
         else:
-            crispr_blast_df = pd.read_csv(blast_fp, header=None, index_col=None, names=headers)
+            blast_df = pd.read_csv(blast_fp, header=None, index_col=None, names=headers)
 
         replace = 'ARC' if domain == 'Archaea' else 'BAC'
-        crispr_blast_df['qseqid'] = crispr_blast_df['qseqid'].str.replace('Host_', f'{replace}_Host_')
+        blast_df['qseqid'] = blast_df['qseqid'].str.replace('Host_', f'{replace}_Host_')
 
-        blast_dfs.append(crispr_blast_df)
+        blast_dfs.append(blast_df)
 
     merged_blast_df = pd.concat(blast_dfs, ignore_index=True)
 
