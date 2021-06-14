@@ -27,6 +27,9 @@ crispr_df = crispr_df.drop_duplicates(subset=['qseqid', 'sseqid'], keep='first')
 # Is this all 26 is doing?
 crispr_df['qseqid'] = crispr_df['qseqid'].apply(lambda x: x.split('_Contig_')[0])
 
+crispr2_df = crispr_df[['qseqid', 'sseqid', 'mismatch']]
+crispr2_df['mismatch'] = crispr_df[crispr_df['mismatch'] == 1]
+
 # Lines 28-43
 crispr_matches_df = crispr_df.groupby(['qseqid', 'sseqid']).size().reset_index().rename(
     columns={0: 'Number_of_CRISPR_matches'})
@@ -51,6 +54,8 @@ for i, df in crispr_merged_df.iterrows():
 # Will need to do this eventually
 crispr_merged_df.index = pd.MultiIndex.from_arrays(crispr_merged_df[['Host', 'Virus']].values.T)
 
+# Verified CRISPR results identical
+
 prophage_fp = project_dir / 'Prophageblast_Viruses_vs_Hosts.bln'
 prophage_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qstart', 'qend', 'sstart', 'send',
                    'evalue', 'bitscore']
@@ -65,7 +70,7 @@ prophage_df['host_coverage'] = prophage_df['length'] / prophage_df['slen']
 prophage_df['sseqid'] = prophage_df['sseqid'].apply(lambda x: x.split('_Contig_')[0])
 
 prophage_df = prophage_df[(prophage_df['pident'] >= 90) & (prophage_df['phage_coverage'] >= 0.3) &
-                          (prophage_df['host_coverage'] >= 0.7) & (prophage_df['length'] >= 2500)]
+                          (prophage_df['host_coverage'] <= 0.7) & (prophage_df['length'] >= 2500)]
 
 prophage_subset_df = prophage_df[['qseqid', 'sseqid', 'pident', 'phage_coverage']]
 
@@ -94,9 +99,12 @@ for i, df in prophage_subset_df.iterrows():
 
 prophage_subset_df.index = pd.MultiIndex.from_arrays(prophage_subset_df[['Host', 'Virus']].values.T)
 
+# Verified Prophage values
+
 trna_fp = project_dir / 'VIRUSES_tRNAs_vs_host_tRNAs_Promiscuous_removed.bln'
 
-trna_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qcovs', 'qstart', 'qend', 'sstart', 'send',
+# trna_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qcovs', 'qstart', 'qend', 'sstart', 'send',
+trna_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qstart', 'qend', 'sstart', 'send',
                'evalue', 'bitscore']
 
 trna_df = pd.read_csv(trna_fp, header=None, names=trna_header, index_col=None, delimiter='\t')
@@ -150,34 +158,38 @@ except ParserError:
     wish_df = pd.read_csv(wish_fp, header=0, names=wish_header, index_col=None, delimiter='\t')
 
 # WTH
-wish_df = wish_df[wish_df['Virus'] != 'Phage']
+wish_df = wish_df[wish_df['Virus'] != 'Phage']  # ???
 wish_df['WIsH_pval'] = pd.to_numeric(wish_df['WIsH_pval'])
 
 wish_df = wish_df[wish_df['WIsH_pval'] < 0.05]  # LESS THAN ONLY
 
 wish_df = wish_df.sort_values(by=['WIsH_pval'], ascending=True)
 
-wish_df = wish_df.drop_duplicates(subset=['Virus', 'Host'], keep='first')
-
 # Scoring
-wish_df['WIsH_score'] = 0.5
+# wish_df['WIsH_score'] = 0.5
 for i, df in wish_df.iterrows():
     wish_pval = df['WIsH_pval']
 
-    if wish_pval < 1e-2:
-        score = 1
-    elif wish_pval < 1e-3:
-        score = 1.5
-    elif wish_pval < 1e-6:
-        score = 2
+    if wish_pval == 0:
+        score = 3
     elif wish_pval < 1e-11:
         score = 2.5
-    elif wish_pval == 0:
-        score = 3
+    elif wish_pval < 1e-6:
+        score = 2
+    elif wish_pval < 1e-3:
+        score = 1.5
+    elif wish_pval < 1e-2:
+        score = 1
+    else:
+        score = 0.5
 
     wish_df.loc[i, 'WIsH_score'] = score
 
+wish_df = wish_df.drop_duplicates(subset=['Virus'], keep='first')
+
 wish_df.index = pd.MultiIndex.from_arrays(wish_df[['Host', 'Virus']].values.T)
+
+# Verified WISH scores identical
 
 # Unique virus Line 149, ignoring
 
@@ -209,7 +221,11 @@ final_df = final_df.rename(columns={
     'tRNA_match': 'tRNA match', 'Host_terminal_mismatches': 'Max number of end mismatches detected in host tRNA',
     'tRNA_score': 'Non-promiscuous tRNA match score', 'WIsH_pval': 'WIsH p-value', 'WIsH_score': 'WIsH score'})
 
+final_df = final_df[['Viral population', 'Predicted host', 'Final_score', 'Number of CRISPR matches',
+                     'Max number of end mismatches detected in any CRISPR spacer', 'CRISPR score',
+                     'Prophage blast percent identity', 'Prophage blast viral contig coverage', 'Prophage blast score',
+                     'tRNA match', 'Max number of end mismatches detected in host tRNA',
+                     'Non-promiscuous tRNA match score', 'WIsH p-value', 'WIsH score']]
+
 final_df.to_csv(project_dir / 'aggregator_table.tsv', index=False, sep='\t')  # Poor MultiIndex...
-
-
 
