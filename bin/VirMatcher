@@ -14,6 +14,7 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import SeqFeature, FeatureLocation
 from tqdm import tqdm
+from pathlib import Path
 
 pd.set_option('display.max_rows', 100)
 pd.set_option('display.max_columns', 10)
@@ -50,6 +51,16 @@ options.add_argument('-o', '--output-dir', dest='output_dir', metavar='DIRPATH',
                      help="Output filepath of extracted regions in FASTA-format.")
 
 others = parser.add_argument_group('Additional Options')
+
+others.add_argument('--preparer', dest='preparer', action='store_true',
+                    help="Enable parsing GTDB-Tk taxonomy automatically, allowing the user to avoid needing to "
+                         "manually build the files/folders and taxonomy files. EXPERIMENTAL!")
+
+options.add_argument('--gtdbtk-out-dir', dest='gtdb_tk_dir', metavar='DIRPATH',
+                     help="Directory to GTDB-TK output directory. ONLY ENABLED IF --preparer")
+
+options.add_argument('--gtdbtk-in-dir', dest='gtdb_tk_in_dir', metavar='DIRPATH',
+                     help="Directory to GTDB-TK input directory. ONLY ENABLED IF --preparer")
 
 others.add_argument('-t', '--threads', dest='cpu_count', default=psutil.cpu_count(logical=False))
 
@@ -102,6 +113,105 @@ def check_and_create_dir(dir_path):
     return dir_path
 
 
+def process_gtdbtk_outputs(gtdbtk_dir: Path):
+
+    """
+    :param gtdbtk_dir: (Previously used) output folder for GTDB-Tk results, a bit of a misnomer
+    """
+
+    gtdbtk_fns = ['gtdbtk.ar122.summary.tsv',
+                  'gtdbtk.bac120.summary.tsv'
+                  ]
+
+    gtdbtk_fps = [gtdbtk_dir / gtdbtk_fn for gtdbtk_fn in gtdbtk_fns]
+
+    gtdbtk_dfs = []
+    for gtdbtk_fp in gtdbtk_fps:
+        domain = gtdbtk_fp.name.split(".")[1]
+        if not gtdbtk_fp.is_file():
+            print(f'GTDB-Tk {domain} not found. This may be fine.')
+        else:
+            # Just need the taxonomy
+            gtdbtk_df = pd.read_csv(gtdbtk_fp, header=0, index_col=False, sep='\t', encoding='utf-8')
+            gtdbtk_df['genus'] = gtdbtk_df['classification'].apply(lambda x: x.split(';')[5])
+            gtdbtk_df['domain'] = domain
+
+            gtdbtk_dfs.append(gtdbtk_df)
+
+    if len(gtdbtk_dfs) > 1:  # It can't be anything other than 0-2
+        gtdbtk_df = pd.concat(gtdbtk_dfs, ignore_index=True)
+    else:
+        gtdbtk_df = gtdbtk_dfs,
+
+    return gtdbtk_df
+
+
+def process_gtdbtk(host_dir: Path, results_folder, taxon_df: pd.DataFrame()):
+    """
+    Convert the GTDB-Tk pd.DataFrame() and host files into the appropriate archaea/bacteria folder with taxonomy
+    suitably formatted for VirMatcher
+
+    :param host_dir: Directory path to host file(s)
+    :param results_folder: Output directory
+    :param taxon_df: pd.DataFrame() with genus and domain columns
+    :return:
+    """
+
+    # Work through each GTDB-Tk result and build VirMatcher taxonomy files
+    bac_data = {}
+    arc_data = {}
+
+    # TODO Handling instances where there are no archaeal or bacterial genomes identified
+
+    bac_dir = Path(results_folder) / 'bacterial_hosts'
+    if not bac_dir.is_dir():
+        os.mkdir(bac_dir)
+    arc_dir = Path(results_folder) / 'archaeal_hosts'
+    if not arc_dir.is_dir():
+        os.mkdir(arc_dir)
+
+    for i, taxonomy_s in taxon_df.iterrows():
+
+        domain = taxonomy_s['domain']
+        genome = taxonomy_s['user_genome']
+        genus = taxonomy_s['genus']
+
+        if domain == 'ar122':
+
+            arc_data[genome] = {'genome': genome,
+                                'genus': genus
+                                }
+            genome_fp = host_dir / f'{genome}.fasta'
+            shutil.move(str(genome_fp), arc_dir)
+
+        elif domain == 'bac120':
+
+            bac_data[genome] = {'genome': genome,
+                                'genus': genus
+                                }
+            genome_fp = host_dir / f'{genome}.fasta'
+            shutil.move(str(genome_fp), bac_dir)
+
+        else:
+            raise ValueError(f'Parsing error of GTDB-Tk aggregated taxonomy. Domain {domain} does not exist.')
+
+    # Write Archaea and Bacteria taxonomies out
+    arc_taxonomy_fp = Path(results_folder) / 'archaea_taxonomy.tsv'
+    if arc_data:
+        arc_df = pd.DataFrame().from_dict(arc_data, orient='index')
+        arc_df.to_csv(arc_taxonomy_fp, sep='\t', index=False, header=False)
+
+    bac_taxonomy_fp = Path(results_folder) / 'bacteria_taxonomy.tsv'
+    if bac_data:
+        bac_df = pd.DataFrame().from_dict(bac_data, orient='index')
+        bac_df.to_csv(bac_taxonomy_fp, sep='\t', index=False, header=False)
+
+    print(f'Removing previous host file(s) to limit disk space usage.')
+    shutil.rmtree(host_dir)
+
+    return arc_dir, arc_taxonomy_fp, bac_dir, bac_taxonomy_fp
+
+
 cpu_count = str(psutil.cpu_count(logical=True))  # str for subprocess typeerror
 print(f'There are {cpu_count} CPUs identified. If this is incorrect, you should set them with --threads.')
 
@@ -110,11 +220,41 @@ db_root_decoys = pkg_resources.resource_filename('data', 'decoy_viruses/')
 
 output_dir = check_and_create_dir(os.path.abspath(args.output_dir))
 
-bacterial_taxonomy = os.path.abspath(args.bacteria_taxonomy_fp)
-archaeal_taxonomy = os.path.abspath(args.archaea_taxonomy_fp)
+if args.preparer:
 
-bacterial_host_dir = os.path.abspath(args.bacteria_host_dir)
-archaeal_host_dir = os.path.abspath(args.archaea_host_dir)
+    print('Parsing GTDB-Tk output...')
+
+    gtdb_tk_dir = Path(args.gtdb_tk_dir)
+
+    if not gtdb_tk_dir.exists():
+        print('This directory does not exist. Please provide a directory path to GTDB-Tk.')
+        exit(1)
+
+    if not gtdb_tk_dir.is_dir():
+        print('This isn\'t a directory.')
+        exit(1)
+
+    gtdb_tk_in_dir = Path(args.gtdb_tk_in_dir)
+
+    if not gtdb_tk_in_dir.exists():
+        print('This directory does not exist. Please provide a directory path to GTDB-Tk.')
+        exit(1)
+
+    if not gtdb_tk_in_dir.is_dir():
+        print('This isn\'t a directory.')
+        exit(1)
+
+    gtdbtk_dataframe = process_gtdbtk_outputs(gtdb_tk_dir)
+
+    archaea_hostdir, archaea_taxon, bacteria_hostdir, bacteria_taxon = process_gtdbtk(gtdb_tk_in_dir, output_dir, gtdbtk_dataframe)
+
+else:
+
+    bacteria_taxon = os.path.abspath(args.bacteria_taxonomy_fp)
+    archaea_taxon = os.path.abspath(args.archaea_taxonomy_fp)
+
+    bacteria_hostdir = os.path.abspath(args.bacteria_host_dir)
+    archaea_hostdir = os.path.abspath(args.archaea_host_dir)
 
 try:
     decoy_virus_taxonomy_fp = os.path.abspath(args.decoy_virus_taxonomy_fp)
@@ -184,7 +324,7 @@ for domain in domains:
 
     # Get list of host files
     # TODO Currently using *.fasta, but what if users have fna or other?
-    host_dir_to_use = archaeal_host_dir if domain == 'Archaea' else bacterial_host_dir
+    host_dir_to_use = archaea_hostdir if domain == 'Archaea' else bacteria_hostdir
     host_fps = glob(os.path.join(host_dir_to_use, '*.fasta'), recursive=False)
     host_fps_num = len(host_fps)
 
@@ -242,7 +382,7 @@ for domain in domains:
     host_mapping_df = pd.DataFrame().from_dict(contig_mapping_ids, orient='index')
 
     # Now need to read in host taxonomy to build host genus map
-    taxonomy_fp = archaeal_taxonomy if domain == 'Archaea' else bacterial_taxonomy
+    taxonomy_fp = archaea_taxon if domain == 'Archaea' else bacteria_taxon
     taxonomy_df = pd.read_csv(taxonomy_fp, delimiter='\t', index_col=0, header=None,
                               names=['host_id', 'taxa'])
 
@@ -273,7 +413,7 @@ for domain in domains:
     print(f'Writing taxon-specific directories with their individual genomes')
     host_taxas = host_mapping_df['taxa'].unique().tolist()
     host_taxa_subdirs = []
-    for host_taxa in tqdm(host_taxas, total=len(host_taxas), unit=' host taxas'):
+    for host_taxa in tqdm(host_taxas, total=len(host_taxas), unit=' host taxas', disable=None):
         host_taxa_name = f'TAX_{host_taxa.replace(" ", "_")}'
         host_taxa_subdir = os.path.join(host_taxonomies_dir, host_taxa_name)
 
@@ -405,7 +545,7 @@ for domain in domains:
 
     mode = 'A' if domain == 'Archaea' else 'B'
 
-    hosts_trnascan_fp = os.path.join(hosts_dir, 'Hosts_tRNA.trnascan')
+    hosts_trnascan_fp = os.path.join(hosts_dir, f'Hosts_tRNA.{domain}.trnascan')
 
     if not os.path.exists(hosts_trnascan_fp):
 
@@ -452,8 +592,8 @@ for domain in domains:
         for fp in grouped_hosts_trnascan_fps:
             os.remove(fp)
 
-    # "Convert" the tRNA results into fasta squences
-    hosts_trnas_fp = os.path.join(hosts_dir, 'Hosts_tRNA_clean.fasta')
+    # "Convert" the tRNA results into fasta sequences
+    hosts_trnas_fp = os.path.join(hosts_dir, f'Hosts_tRNA.{domain}.clean.fasta')
     with open(hosts_trnascan_fp, 'r') as hosts_trnascan_fh, open(hosts_trnas_fp, 'w') as hosts_trnas_fh:
         for data_line in hosts_trnascan_fh:
 
@@ -465,10 +605,10 @@ for domain in domains:
                 new_line = data_line.replace('Seq: ', '')
                 hosts_trnas_fh.write(new_line)
 
-    virus_trnas_fp = os.path.join(virus_dir, 'Viruses_tRNA_clean.fasta')
+    virus_trnas_fp = os.path.join(virus_dir, f'Viruses_tRNA.{domain}.clean.fasta')
     with open(viruses_trnascan_fp, 'r') as viruses_trnascan_fh, open(virus_trnas_fp, 'w') as virus_trnas_fh:
         for data_line in viruses_trnascan_fh:
-            if 'Length: ' in data_line and not 'Error' in data_line:
+            if 'Length: ' in data_line and 'Error' not in data_line:
                 new_line = '>' + data_line.split('\t')[0] + '\n'  # Remove tab and extra length name
                 virus_trnas_fh.write(new_line)
 
@@ -486,11 +626,12 @@ for domain in domains:
 
     execute(makeblastdb_cmd)
 
-    virus_vs_host_trna_blast_out_fp = os.path.join(results_dir, 'VIRUSES_tRNAs_vs_host_tRNAs.bln')
+    virus_vs_host_trna_blast_out_fp = os.path.join(results_dir, f'Virus_tRNAs_vs_Host_tRNAs.bln')
     if not os.path.exists(virus_vs_host_trna_blast_out_fp):
+        trna_blast_outfmt = '6 qseqid sseqid pident length qlen slen qcovs qstart qend sstart send evalue bitscore'
         # TODO .trna not part of virus name?
-        virus_vs_host_trna_blast_cmd = ['blastn', '-query', viruses_fp, '-db', host_trna_db_fp, '-out',
-                                        virus_vs_host_trna_blast_out_fp, '-outfmt', blast_outfmt,
+        virus_vs_host_trna_blast_cmd = ['blastn', '-query', virus_trnas_fp, '-db', host_trna_db_fp, '-out',
+                                        virus_vs_host_trna_blast_out_fp, '-outfmt', trna_blast_outfmt,
                                         '-num_threads', cpu_count]
         execute(virus_vs_host_trna_blast_cmd)
 
@@ -528,14 +669,15 @@ for domain in domains:
 
             feature_len = len(feature_seq)
 
+            # String replace identified tRNA region with Ns
             record.seq = Seq(str(record.seq).replace(str(feature_seq), 'N' * feature_len))
 
         masked_viruses.append(record)
 
-    virus_trnas_cleaned_fp = os.path.join(virus_dir, 'Viruses_masked_tRNA.fasta')
+    virus_trnas_cleaned_fp = os.path.join(virus_dir, f'Viruses_masked_tRNA.{domain}.fasta')
     SeqIO.write(masked_viruses, virus_trnas_cleaned_fp, 'fasta')
 
-    trna_viruses_dir = os.path.join(virus_dir, 'Viruses_split_tRNA_clean')
+    trna_viruses_dir = os.path.join(virus_dir, f'Viruses_split_tRNA_{domain}_clean')
     if not os.path.exists(trna_viruses_dir):
         os.mkdir(trna_viruses_dir)
 
@@ -700,9 +842,11 @@ if not os.path.exists(final_results_dir):
 
 headers = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qstart', 'qend', 'sstart', 'send', 'evalue',
            'bitscore']
+tRNA_headers = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qcovs', 'qstart', 'qend', 'sstart',
+                'send', 'evalue', 'bitscore']
 
 analysis_types = ['CRISPR_Host_spacers_vs_Viruses.bln', 'Prophageblast_Viruses_vs_Hosts.bln',
-                  'VIRUSES_tRNAs_vs_host_tRNAs.bln']
+                  'Virus_tRNAs_vs_Host_tRNAs.bln']
 for analysis_type in analysis_types:
     blast_dfs = []
     for domain in domains:
@@ -710,7 +854,10 @@ for analysis_type in analysis_types:
         main_prediction_dir = os.path.join(domain_dir, 'results')
         blast_fp = os.path.join(main_prediction_dir, analysis_type)
 
-        crispr_blast_df = pd.read_csv(blast_fp, header=None, index_col=None, names=headers)
+        if 'tRNAs' in analysis_type:
+            crispr_blast_df = pd.read_csv(blast_fp, header=None, index_col=None, names=tRNA_headers)
+        else:
+            crispr_blast_df = pd.read_csv(blast_fp, header=None, index_col=None, names=headers)
 
         replace = 'ARC' if domain == 'Archaea' else 'BAC'
         crispr_blast_df['qseqid'] = crispr_blast_df['qseqid'].str.replace('Host_', f'{replace}_Host_')
@@ -725,33 +872,44 @@ for analysis_type in analysis_types:
 # Do BLAST
 blast_out_fp = os.path.join(final_results_dir, 'VIRUSES_tRNAs_vs_Promiscuous_tRNAs.bln')
 
-promiscious_tRNAs_headers = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qcovs', 'qstart', 'qend',
-                             'sstart', 'send', 'evalue', 'bitscore']
 if not os.path.exists(blast_out_fp):
     promiscious_tRNAs_db = os.path.join(db_root_trna, '00_Promiscuous_tRNAs')
     virus_trnas_fp = os.path.join(virus_dir, 'Viruses_tRNA_clean.fasta')  # QUERY!
-    host_blast_cmd = ['blastn', '-query', virus_trnas_fp, '-db', promiscious_tRNAs_db, '-out',
-                      blast_out_fp, '-outfmt', f"6 {' '.join(promiscious_tRNAs_headers)}",
-                      '-num_threads', cpu_count]
 
-    execute(host_blast_cmd)
+    if os.path.exists(virus_trnas_fp):  # Virus tRNAs must exist to run
 
-v_tRNAs_vs_h_tRNAs_clean_fp = os.path.join(final_results_dir, 'VIRUSES_tRNAs_vs_host_tRNAs_Promiscuous_removed.bln')
+        if os.stat(virus_trnas_fp).st_size > 0:  # And not be empty
+
+            host_blast_cmd = ['blastn', '-query', virus_trnas_fp, '-db', promiscious_tRNAs_db, '-out',
+                              blast_out_fp, '-outfmt', f"6 {' '.join(tRNA_headers)}",
+                              '-num_threads', cpu_count]
+
+            execute(host_blast_cmd)
+
+        # Else dont run
+
+v_tRNAs_vs_h_tRNAs_clean_fp = os.path.join(final_results_dir, 'Viruses_tRNAs_vs_host_tRNAs_Promiscuous_removed.bln')
 if not os.path.exists(v_tRNAs_vs_h_tRNAs_clean_fp):
 
-    blast_out_df = pd.read_csv(blast_out_fp, header=None, index_col=None, names=headers)
+    if os.path.exists(blast_out_fp):  # Same for blast output - can't run against if doesn't exist
 
-    blast_out_df = blast_out_df[blast_out_df['pident'] >= 100]
-    perfect_matches = blast_out_df['qseqid'].unique().tolist()
+        if os.stat(blast_out_fp).st_size > 0:
 
-    v_tRNAs_vs_h_tRNAs_fp = os.path.join(final_results_dir, 'VIRUSES_tRNAs_vs_host_tRNAs.bln')
-    v_tRNAs_vs_h_tRNAs_df = pd.read_csv(v_tRNAs_vs_h_tRNAs_fp, header=None, index_col=None,
-                                        names=promiscious_tRNAs_headers)
+            # This is the viral tRNAs versus the promiscuous tRNAs
+            blast_out_df = pd.read_csv(blast_out_fp, header=None, index_col=None, names=headers)
 
-    v_tRNAs_vs_h_tRNAs_df = v_tRNAs_vs_h_tRNAs_df[~(v_tRNAs_vs_h_tRNAs_df['qseqid'].isin(perfect_matches) |
-                                                    v_tRNAs_vs_h_tRNAs_df['sseqid'].isin(perfect_matches))]
+            blast_out_df = blast_out_df[blast_out_df['pident'] >= 100]  # Get perfect matches
+            perfect_matches = blast_out_df['qseqid'].unique().tolist()
 
-    v_tRNAs_vs_h_tRNAs_df.to_csv(v_tRNAs_vs_h_tRNAs_clean_fp, header=False, index=False)
+            v_tRNAs_vs_h_tRNAs_fp = os.path.join(final_results_dir, 'VIRUSES_tRNAs_vs_host_tRNAs.bln')
+            v_tRNAs_vs_h_tRNAs_df = pd.read_csv(v_tRNAs_vs_h_tRNAs_fp, header=None, index_col=None,
+                                                names=tRNA_headers)
+
+            v_tRNAs_vs_h_tRNAs_df = v_tRNAs_vs_h_tRNAs_df[~(v_tRNAs_vs_h_tRNAs_df['qseqid'].isin(perfect_matches) |
+                                                            v_tRNAs_vs_h_tRNAs_df['sseqid'].isin(perfect_matches))]
+
+            # This is now the viral tRNAs that AREN'T identified as promiscuous
+            v_tRNAs_vs_h_tRNAs_df.to_csv(v_tRNAs_vs_h_tRNAs_clean_fp, header=False, index=False)
 
 # WIsH
 prediction_dfs = []
@@ -768,7 +926,7 @@ for domain in domains:
     domain_prediction_df = pd.concat(domain_prediction_dfs, ignore_index=True)
 
     replace = 'ARC' if domain == 'Archaea' else 'BAC'
-    domain_prediction_df['Best hit among provided hosts'] = domain_prediction_df['Best hit among provided hosts'].str.replace('Host_', f'Host_{replace}_')
+    domain_prediction_df['Best hit among provided hosts'] = domain_prediction_df['Best hit among provided hosts'].str.replace('Host_', f'{replace}_Host_')
 
     # Could do now or later...
     domain_prediction_df = domain_prediction_df[domain_prediction_df['p-value if null parameters provided'] <= 0.05]
