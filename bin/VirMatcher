@@ -452,7 +452,7 @@ for domain in domains:
 
     # Run BLAST
     blast_outfmt = '6 qseqid sseqid pident length qlen slen qstart qend sstart send evalue bitscore'
-    host_blast_out_fp = os.path.join(results_dir, 'Prophageblast_Viruses_vs_Hosts.bln')
+    host_blast_out_fp = os.path.join(results_dir, f'Prophageblast_Viruses_vs_Hosts.{domain}.bln')
     if not os.path.exists(host_blast_out_fp):
         host_blast_cmd = ['blastn', '-task', 'megablast', '-query', viruses_fp, '-db', host_db_fp, '-out',
                           host_blast_out_fp, '-outfmt', blast_outfmt,
@@ -478,7 +478,7 @@ for domain in domains:
 
     # then blast host spacers against viruses
     host_spacers = os.path.join(hosts_dir, 'Hosts_spacers.fa')  # Created by minced
-    spacer_blast_out_fp = os.path.join(results_dir, 'CRISPR_Host_spacers_vs_Viruses.bln')
+    spacer_blast_out_fp = os.path.join(results_dir, f'CRISPR_Host_spacers_vs_Viruses.{domain}.bln')
     if not os.path.exists(spacer_blast_out_fp):
         spacer_blast_cmd = ['blastn', '-query', host_spacers, '-db', virus_db_fp, '-out', spacer_blast_out_fp,
                             '-outfmt', blast_outfmt,
@@ -626,7 +626,7 @@ for domain in domains:
 
     execute(makeblastdb_cmd)
 
-    virus_vs_host_trna_blast_out_fp = os.path.join(results_dir, f'Virus_tRNAs_vs_Host_tRNAs.bln')
+    virus_vs_host_trna_blast_out_fp = os.path.join(results_dir, f'Virus_tRNAs_vs_Host_tRNAs.{domain}.bln')
     if not os.path.exists(virus_vs_host_trna_blast_out_fp):
         trna_blast_outfmt = '6 qseqid sseqid pident length qlen slen qcovs qstart qend sstart send evalue bitscore'
         # TODO .trna not part of virus name?
@@ -845,14 +845,14 @@ headers = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qstart', 'qe
 tRNA_headers = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qcovs', 'qstart', 'qend', 'sstart',
                 'send', 'evalue', 'bitscore']
 
-analysis_types = ['CRISPR_Host_spacers_vs_Viruses.bln', 'Prophageblast_Viruses_vs_Hosts.bln',
-                  'Virus_tRNAs_vs_Host_tRNAs.bln']
+analysis_types = ['CRISPR_Host_spacers_vs_Viruses', 'Prophageblast_Viruses_vs_Hosts',
+                  'Virus_tRNAs_vs_Host_tRNAs']
 for analysis_type in analysis_types:
     blast_dfs = []
     for domain in domains:
         domain_dir = os.path.join(output_dir, domain)
         main_prediction_dir = os.path.join(domain_dir, 'results')
-        blast_fp = os.path.join(main_prediction_dir, analysis_type)
+        blast_fp = os.path.join(main_prediction_dir, f'{analysis_type}.{domain}.bln')
 
         if 'tRNAs' in analysis_type:
             blast_df = pd.read_csv(blast_fp, header=None, index_col=None, names=tRNA_headers)
@@ -866,50 +866,54 @@ for analysis_type in analysis_types:
 
     merged_blast_df = pd.concat(blast_dfs, ignore_index=True)
 
-    merged_blast_fp = os.path.join(final_results_dir, analysis_type)
+    merged_blast_fp = os.path.join(final_results_dir, f'{analysis_type}.bln')
     merged_blast_df.to_csv(merged_blast_fp, index=False, header=False)
 
-# Do BLAST
-blast_out_fp = os.path.join(final_results_dir, 'VIRUSES_tRNAs_vs_Promiscuous_tRNAs.bln')
-
-if not os.path.exists(blast_out_fp):
-    promiscious_tRNAs_db = os.path.join(db_root_trna, '00_Promiscuous_tRNAs')
-    virus_trnas_fp = os.path.join(virus_dir, 'Viruses_tRNA_clean.fasta')  # QUERY!
-
-    if os.path.exists(virus_trnas_fp):  # Virus tRNAs must exist to run
-
-        if os.stat(virus_trnas_fp).st_size > 0:  # And not be empty
-
-            host_blast_cmd = ['blastn', '-query', virus_trnas_fp, '-db', promiscious_tRNAs_db, '-out',
-                              blast_out_fp, '-outfmt', f"6 {' '.join(tRNA_headers)}",
-                              '-num_threads', cpu_count]
-
-            execute(host_blast_cmd)
-
-        # Else dont run
-
+# Identify tRNA... BLAST
 v_tRNAs_vs_h_tRNAs_clean_fp = os.path.join(final_results_dir, 'Viruses_tRNAs_vs_host_tRNAs_Promiscuous_removed.bln')
 if not os.path.exists(v_tRNAs_vs_h_tRNAs_clean_fp):
 
-    if os.path.exists(blast_out_fp):  # Same for blast output - can't run against if doesn't exist
+    trna_dfs = []
+    for domain in domains:
 
-        if os.stat(blast_out_fp).st_size > 0:
+        # Do BLAST
+        blast_out_fp = os.path.join(final_results_dir, f'VIRUSES_tRNAs_vs_Promiscuous_tRNAs.{domain}.bln')
+
+        if not os.path.exists(blast_out_fp):
+
+            promiscious_tRNAs_db = os.path.join(db_root_trna, '00_Promiscuous_tRNAs')
+            virus_trnas_fp = os.path.join(virus_dir, f'Viruses_tRNA.{domain}.clean.fasta')  # QUERY!
+
+            if os.path.exists(virus_trnas_fp):  # Virus tRNAs must exist to run
+
+                if os.stat(virus_trnas_fp).st_size > 0:  # And not be empty
+
+                    host_blast_cmd = ['blastn', '-query', virus_trnas_fp, '-db', promiscious_tRNAs_db, '-out',
+                                      blast_out_fp, '-outfmt', f"6 {' '.join(tRNA_headers)}",
+                                      '-num_threads', cpu_count]
+
+                    execute(host_blast_cmd)
+
+                # Else dont run
 
             # This is the viral tRNAs versus the promiscuous tRNAs
-            blast_out_df = pd.read_csv(blast_out_fp, header=None, index_col=None, names=headers)
+            blast_out_df = pd.read_csv(blast_out_fp, header=None, index_col=None, names=tRNA_headers)
+            trna_dfs.append(blast_out_df)
 
-            blast_out_df = blast_out_df[blast_out_df['pident'] >= 100]  # Get perfect matches
-            perfect_matches = blast_out_df['qseqid'].unique().tolist()
+        merged_blast_df = pd.concat(trna_dfs, ignore_index=True)
 
-            v_tRNAs_vs_h_tRNAs_fp = os.path.join(final_results_dir, 'VIRUSES_tRNAs_vs_host_tRNAs.bln')
-            v_tRNAs_vs_h_tRNAs_df = pd.read_csv(v_tRNAs_vs_h_tRNAs_fp, header=None, index_col=None,
-                                                names=tRNA_headers)
+        merged_blast_df = merged_blast_df[merged_blast_df['pident'] >= 100]  # Get perfect matches
+        perfect_matches = merged_blast_df['qseqid'].unique().tolist()
 
-            v_tRNAs_vs_h_tRNAs_df = v_tRNAs_vs_h_tRNAs_df[~(v_tRNAs_vs_h_tRNAs_df['qseqid'].isin(perfect_matches) |
-                                                            v_tRNAs_vs_h_tRNAs_df['sseqid'].isin(perfect_matches))]
+        v_tRNAs_vs_h_tRNAs_fp = os.path.join(final_results_dir, 'Virus_tRNAs_vs_Host_tRNAs.bln')
+        v_tRNAs_vs_h_tRNAs_df = pd.read_csv(v_tRNAs_vs_h_tRNAs_fp, header=None, index_col=None,
+                                            names=tRNA_headers)
 
-            # This is now the viral tRNAs that AREN'T identified as promiscuous
-            v_tRNAs_vs_h_tRNAs_df.to_csv(v_tRNAs_vs_h_tRNAs_clean_fp, header=False, index=False)
+        v_tRNAs_vs_h_tRNAs_df = v_tRNAs_vs_h_tRNAs_df[~(v_tRNAs_vs_h_tRNAs_df['qseqid'].isin(perfect_matches) |
+                                                        v_tRNAs_vs_h_tRNAs_df['sseqid'].isin(perfect_matches))]
+
+        # This is now the viral tRNAs that AREN'T identified as promiscuous
+        v_tRNAs_vs_h_tRNAs_df.to_csv(v_tRNAs_vs_h_tRNAs_clean_fp, header=False, index=False)
 
 # WIsH
 prediction_dfs = []
