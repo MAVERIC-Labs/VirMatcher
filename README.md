@@ -62,7 +62,7 @@ git clone https://bitbucket.org/MAVERICLab/virmatcher && cd virmatcher && pip in
 
 (As long as WIsH is in your system's $PATH, VirMatcher will find it.)
 
-## Inputs
+### Arguments / Inputs
 
 VirMatcher has a number of required inputs.
 
@@ -86,53 +86,37 @@ The taxon can be any level.
 **--threads**: Optionally, specify the number of CPU cores to use during processing. VirMatcher will attempt to use the 
 maximum, but on some systems it may report the incorrect cores. If that occurs, specify them directly.
 
-**--python-aggregator** (New, experimental): Switch to a python-based aggregator of the final BLAST, CRISPR, tRNA and WIsH results. 
-This is slower than the R script *and may have minor tRNA scoring inconsistencies*.
+**--preparer**: (Experimental) Enables use of GTDB-Tk processing
+
+**--gtdbtk-out-dir**: (Experimental) The GTDB-Tk output directory, should contain the *.summary.tsv files
+
+**--gtdbtk-in-dir**: (Experimental) The GTDB-Tk input directory. 
+
+**--python-aggregator** (No longer experimental): Switch to a python-based aggregator of the final BLAST, CRISPR, tRNA 
+and WIsH results. Performance differences are minimal, and repeated testing has extensively validated identical scoring.
 
 *Note: The fasta-formatted files must end in the extension "\*.fasta". This will be fixed in future versions.*
 
 ## Processing methodology
 
-Getting data into the right format for VirMatcher can be tricky and cause issues if not done correctly.
+Getting data into the right format for VirMatcher can be tricky and cause issues if not done correctly. To help with this,
+there is now an experimental "--preparer"" option that consumes GTDB-Tk taxonomy outputs and creates the necessary 
+VirMatcher input files.
 
-Below is an example of how to prepare data:
+Thus, there are 2 main ways to run VirMatcher:
 
-The first thing to do is run GTDB-Tk. GTDB-Tk requires each genome (or bin) to be placed into its own file.
-
-Then split the host file(s) into an individual sequence and/or bin.
-
-Run GTDB-Tk
+#### Run GTDB-Tk and then VirMatcher
 
 ```bash
-gtdbtk classify_wf --extension fasta --genome_dir <input_dir> --out_dir <output_dir> --pplacer_cpus <cpus>
+gtdbtk classify_wf --extension fasta --genome_dir input_dir --out_dir output_dir --pplacer_cpus <cpus>
+VirMatcher --preparer --gtdbtk-out-dir output_dir --gtdbtk-in-dir input_dir -v <virus file> --threads <cpus> -o <output directory> --python-aggregator
 ```
 
-Next, we need to parse the results. There are two files that should be generated.
-
-```bash
-gtdbtk.ar122.summary.tsv
-gtdbtk.bac120.summary.tsv
-```
-
-For each of these files, create two new tsv files with the genome name and its genus *for each domain*
-
-```text
-genomeA genusA
-genomeB genusA
-genomeC genusB
-```
-
-So, to summarize. You should have 2 tsv files. One for Archaea, one for Bacteria.
-
-Afterward, split the individual fasta files (those used for GTDB-Tk) into two directories, each directory specific for 
-the domain
-
-Then, run VirMatcher.
+#### Parse the files locally and then run VirMatcher
 
 ```bash
 VirMatcher -v <virus file> --archaea-host-dir <archaea directory> --archaea-taxonomy <taxonomy file> --bacteria-host-dir <bacteria directory> --bacteria-taxonomy <taxonomy file> --threads <threads to use> -o <output directory> --python-aggregator
 ```
-
 
 ## Outputs
 
