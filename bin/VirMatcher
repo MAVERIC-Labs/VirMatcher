@@ -306,531 +306,587 @@ all_host_mapping_dfs = []
 
 # Way too many directories...
 domains = ['Archaea', 'Bacteria']
-for domain in domains:
 
-    domain_dir = os.path.join(output_dir, domain)
-    check_and_create_dir(domain_dir)
-
-    main_prediction_dir = os.path.join(domain_dir, 'Virus_Host_Predictions')
-    check_and_create_dir(main_prediction_dir)
-
-    results_dir = os.path.join(domain_dir, 'results')
-    check_and_create_dir(results_dir)
-
-    # Get list of host files
-    # TODO Currently using *.fasta, but what if users have fna or other?
-    host_dir_to_use = archaea_hostdir if domain == 'Archaea' else bacteria_hostdir
-    host_fps = glob(os.path.join(host_dir_to_use, '*.fasta'), recursive=False)
-    host_fps_num = len(host_fps)
-
-    print(f'Identified {host_fps_num} host files')
-
-    hosts_dir = os.path.join(main_prediction_dir, 'Host_files')
-    if not os.path.exists(hosts_dir):
-        os.mkdir(hosts_dir)
-
-    host_taxonomies_dir = os.path.join(hosts_dir, 'host_taxonomies')
-    host_taxonomies_dir = check_and_create_dir(host_taxonomies_dir)
-
-    host_taxa_lump_dir = os.path.join(host_taxonomies_dir, 'TAX_00_BIG_LUMP')
-    host_taxa_lump_dir = check_and_create_dir(host_taxa_lump_dir)
-
-    contig_mapping_ids = {}  # For ALL
-
-    taxa_level_mapping = {}  # For host to host's contig
-
-    print(f'Updating host names')
-
-    for host_fp in host_fps:
-        host_name = os.path.basename(host_fp).split('.')[0]
-
-        num_hosts = len(taxa_level_mapping) + 1  # Could have a counter here, but the keys here are an accurate count
-        new_host_name = f'Host_{num_hosts:03}'
-
-        # IN THE END, everything will be combined into a SINGLE host file, with ">Host_021_Contig_0156" as sequence ids
-        # might as well do that here
-
-        for i, record in enumerate(SeqIO.parse(host_fp, 'fasta'), start=1):  # >Host_049_Contig_0001
-
-            contig_name = f'{new_host_name}_Contig_{i:04}'
-
-            contig_mapping_ids[len(contig_mapping_ids)] = {
-                'host_new': new_host_name,
-                'host_old': host_name,
-                'contig_new': contig_name,
-                'contig_old': record.id
-            }
-
-            record.id = contig_name
-            record.description = ''
-
-            # Need to write contig-level information here, so later can join up with host taxas
-            if new_host_name not in taxa_level_mapping:
-                taxa_level_mapping[new_host_name] = [record]
-            else:
-                taxa_level_mapping[new_host_name].append(record)  # Needs to be new host name
-
-        # Write each host genome file with new sequence ids to - CANT until know the taxa
-
-    # Handle the organization...
-    # Creating mapping of host name dataframe to write more easily
-    host_mapping_df = pd.DataFrame().from_dict(contig_mapping_ids, orient='index')
-
-    # Now need to read in host taxonomy to build host genus map
-    taxonomy_fp = archaea_taxon if domain == 'Archaea' else bacteria_taxon
-    taxonomy_df = pd.read_csv(taxonomy_fp, delimiter='\t', index_col=0, header=None,
-                              names=['host_id', 'taxa'])
-
-    host_mapping_df = host_mapping_df.merge(taxonomy_df, left_on='host_old', right_on='host_id')
-
-    host_mapping_df['domain'] = domain
-
-    all_host_mapping_dfs.append(host_mapping_df)
-
-    # Write individual hosts out in one big directory
-    print(f'Writing all renamed host files {len(taxa_level_mapping)} to taxonomic lump directory')
-    for host, host_contigs in taxa_level_mapping.items():
-
-        host_specific_fp = os.path.join(host_taxa_lump_dir, f'{host}.fasta')
-        SeqIO.write(host_contigs, host_specific_fp, 'fasta')
-
-    # Write all to a single file for BLAST, tRNA-scan, etc
-    print('Writing all renamed host files to single file')
-    all_contigs = list(itertools.chain.from_iterable(taxa_level_mapping.values()))
-
-    hosts_fp = os.path.join(hosts_dir, 'Hosts.fna')
-    SeqIO.write(all_contigs, hosts_fp, 'fasta')
-
-    host_mapping_fp = os.path.join(hosts_dir, 'Host_mapping.tsv')
-    host_mapping_df.to_csv(host_mapping_fp, sep='\t', index=False)
-
-    # Create new directories based on genera
-    print(f'Writing taxon-specific directories with their individual genomes')
-    host_taxas = host_mapping_df['taxa'].unique().tolist()
-    host_taxa_subdirs = []
-    for host_taxa in tqdm(host_taxas, total=len(host_taxas), unit=' host taxas', disable=None):
-        host_taxa_name = f'TAX_{host_taxa.replace(" ", "_")}'
-        host_taxa_subdir = os.path.join(host_taxonomies_dir, host_taxa_name)
-
-        if not os.path.exists(host_taxa_subdir):
-            os.mkdir(host_taxa_subdir)
-
-        host_taxa_subdirs.append(host_taxa_subdir)
-
-        # Need to create TAXA-specific records
-        # Get all hosts with that taxa
-        host_contigs_by_taxa = host_mapping_df[host_mapping_df['taxa'] == host_taxa]  # TODO Check for spaces?
-        # Then grab all contigs of that host
-        host_contigs_in_taxa = host_contigs_by_taxa['host_new'].tolist()
-        host_taxa_dict = {k: v for k, v in taxa_level_mapping.items() if k in host_contigs_in_taxa}
-
-        # Now write each HOST's contigs in the same taxa directory
-        for host, contigs in host_taxa_dict.items():
-            # host_taxa_contigs_records = [rec for rec in hosts_to_write if rec.id in contigs]
-
-            host_taxa_contigs_fp = os.path.join(host_taxa_subdir, f'{host}.fasta')
-            SeqIO.write(contigs, host_taxa_contigs_fp, 'fasta')
-
-        # TODO I really dont like how there are 3 different mapping files, AND separate dirs for each
-
-    # Run prophage BLAST
-    # Make BLAST DB
-    host_db_fp = os.path.join(hosts_dir, os.path.basename(hosts_fp).rsplit('.', 1)[0])
-
-    exts = ['nin', 'nhr', 'nsq']
-    host_db_fps = [glob(f'{host_db_fp}*{ext}', recursive=False) for ext in exts]
-    host_db_fps = list(itertools.chain.from_iterable(host_db_fps))
-
-    if len(host_db_fps) != 3:
-        makeblastdb_cmd = ['makeblastdb', '-in', hosts_fp, '-dbtype', 'nucl', '-out', host_db_fp]
-        execute(makeblastdb_cmd)
-
-    # Run BLAST
-    blast_outfmt = '6 qseqid sseqid pident length qlen slen qstart qend sstart send evalue bitscore'
-    host_blast_out_fp = os.path.join(results_dir, f'Prophageblast_Viruses_vs_Hosts.{domain}.bln')
-    if not os.path.exists(host_blast_out_fp):
-        host_blast_cmd = ['blastn', '-task', 'megablast', '-query', viruses_fp, '-db', host_db_fp, '-out',
-                          host_blast_out_fp, '-outfmt', blast_outfmt,
-                          '-num_threads', cpu_count]
-        execute(host_blast_cmd)
-
-    # Run CRISPR
-    minced_out_fp = os.path.join(hosts_dir, os.path.basename(hosts_fp).rsplit('.', 1)[0] + '.crisprs')
-    if not os.path.exists(minced_out_fp):
-        minced_cmd = ['minced', '-spacers', '-minNR', '2', hosts_fp, minced_out_fp]
-        execute(minced_cmd)
-
-    # then make blast db of viruses
-    virus_db_fp = os.path.join(virus_dir, os.path.basename(viruses_fp).rsplit('.', 1)[0])
-
-    virus_db_fps = [glob(f'{virus_db_fp}*{ext}', recursive=False) for ext in exts]
-    virus_db_fps = list(itertools.chain.from_iterable(virus_db_fps))
-
-    if len(virus_db_fps) != 3:
-        makeblastdb_cmd = ['makeblastdb', '-in', viruses_fp, '-dbtype', 'nucl', '-out', virus_db_fp]
-
-        execute(makeblastdb_cmd)
-
-    # then blast host spacers against viruses
-    host_spacers = os.path.join(hosts_dir, 'Hosts_spacers.fa')  # Created by minced
-    spacer_blast_out_fp = os.path.join(results_dir, f'CRISPR_Host_spacers_vs_Viruses.{domain}.bln')
-    if not os.path.exists(spacer_blast_out_fp):
-        spacer_blast_cmd = ['blastn', '-query', host_spacers, '-db', virus_db_fp, '-out', spacer_blast_out_fp,
-                            '-outfmt', blast_outfmt,
-                            '-num_threads', cpu_count]
-        execute(spacer_blast_cmd)
-
-    # Reformat virus, split into 5K batches, run each batch, then run tRNA-Scan on each batch
-    group_viruses_dir = os.path.join(virus_dir, 'Viruses_split')
-    if not os.path.exists(group_viruses_dir):
-        os.mkdir(group_viruses_dir)
-
-    mode = 'A' if domain == 'Archaea' else 'B'
-
-    viruses_trnascan_fp = os.path.join(main_prediction_dir, f'Viruses_tRNA.{domain}.trnascan')
-
-    if not os.path.exists(viruses_trnascan_fp):
-
-        grouped_viruses_fps = []
-        with open(viruses_fp, 'r') as viruses_fh:
-
-            grouped_records = list(divide_chunks([record for record in SeqIO.parse(viruses_fp, 'fasta')], 5000))
-
-            for i, group_record in enumerate(grouped_records):
-                grouped_record_fp = os.path.join(group_viruses_dir, f'Viruses_{i}.fasta')
-
-                SeqIO.write(group_record, grouped_record_fp, 'fasta')
-
-                # Add to list in order to run
-                grouped_viruses_fps.append(grouped_record_fp)
-
-        trna_virus_pool = mp.Pool(processes=int(cpu_count))
-
-        grouped_viruses_trnascan_fps = []
-        for grouped_viruses_fp in grouped_viruses_fps:
-            trna_scan_fp = f"{grouped_viruses_fp.rsplit('.', 1)[0]}.trnascan"
-
-            if not os.path.exists(trna_scan_fp):
-
-                trna_scan_cmd = ['tRNAscan-SE', f'-{mode}', '-f', trna_scan_fp, grouped_viruses_fp]
-
-                trna_virus_pool.apply_async(execute, args=(trna_scan_cmd,))
-                # execute(trna_scan_cmd)
-
-            grouped_viruses_trnascan_fps.append(trna_scan_fp)
-
-        trna_virus_pool.close()
-        trna_virus_pool.join()
-
-        # Now combine all those and remove temporary files
-        with open(viruses_trnascan_fp, 'w') as viruses_trnascan_fh:  # Always ensure this is overwritten
-            for fp in grouped_viruses_trnascan_fps:
-                with open(fp) as fh:
-                    for line in fh:
-                        viruses_trnascan_fh.write(line)
-
-        # And remove old files
-        for fp in grouped_viruses_fps:
-            os.remove(fp)
-        for fp in grouped_viruses_trnascan_fps:
-            os.remove(fp)
-
-    # Now do the exact same thing for hosts # TODO Create function
-    # Reformat virus, split into 5K batches, run each batch, then run tRNA-Scan on each batch
-
-    mode = 'A' if domain == 'Archaea' else 'B'
-
-    hosts_trnascan_fp = os.path.join(hosts_dir, f'Hosts_tRNA.{domain}.trnascan')
-
-    if not os.path.exists(hosts_trnascan_fp):
-
-        grouped_hosts_fps = []
-        with open(hosts_fp, 'r') as hosts_fh:
-
-            grouped_records = list(divide_chunks([record for record in SeqIO.parse(hosts_fp, 'fasta')], 10000))
-
-            for i, group_record in enumerate(grouped_records):
-                grouped_record_fp = os.path.join(group_viruses_dir, f'Hosts_{i}.fasta')
-
-                SeqIO.write(group_record, grouped_record_fp, 'fasta')
-
-                # Add to list in order to run
-                grouped_hosts_fps.append(grouped_record_fp)
-
-        trna_host_pool = mp.Pool(processes=int(cpu_count))
-
-        grouped_hosts_trnascan_fps = []
-        for grouped_hosts_fp in grouped_hosts_fps:
-            trna_scan_fp = f"{grouped_hosts_fp.rsplit('.', 1)[0]}.trnascan"
-
-            if not os.path.exists(trna_scan_fp):
-                trna_scan_cmd = ['tRNAscan-SE', f'-{mode}', '-f', trna_scan_fp, grouped_hosts_fp]
-                # execute(trna_scan_cmd)
-                trna_host_pool.apply_async(execute, args=(trna_scan_cmd,))
-
-            grouped_hosts_trnascan_fps.append(trna_scan_fp)
-
-        trna_host_pool.close()
-        trna_host_pool.join()
-
-        # Now combine all those and remove temporary files
-
-        with open(hosts_trnascan_fp, 'w') as hosts_trnascan_fh:
-            for fp in grouped_hosts_trnascan_fps:
-                with open(fp) as fh:
-                    for line in fh:
-                        hosts_trnascan_fh.write(line)
-
-        # And remove old files
-        for fp in grouped_hosts_fps:
-            os.remove(fp)
-        for fp in grouped_hosts_trnascan_fps:
-            os.remove(fp)
-
-    # "Convert" the tRNA results into fasta sequences
-    hosts_trnas_fp = os.path.join(hosts_dir, f'Hosts_tRNA.{domain}.clean.fasta')
-    with open(hosts_trnascan_fp, 'r') as hosts_trnascan_fh, open(hosts_trnas_fp, 'w') as hosts_trnas_fh:
-        for data_line in hosts_trnascan_fh:
-
-            if 'Length: ' in data_line and 'Error' not in data_line:
-                new_line = '>' + data_line.split('\t')[0] + '\n'  # Remove tab and extra length name
-                hosts_trnas_fh.write(new_line)
-
-            elif 'Seq:' in data_line:
-                new_line = data_line.replace('Seq: ', '')
-                hosts_trnas_fh.write(new_line)
-
-    virus_trnas_fp = os.path.join(virus_dir, f'Viruses_tRNA.{domain}.clean.fasta')
-    with open(viruses_trnascan_fp, 'r') as viruses_trnascan_fh, open(virus_trnas_fp, 'w') as virus_trnas_fh:
-        for data_line in viruses_trnascan_fh:
-            if 'Length: ' in data_line and 'Error' not in data_line:
-                new_line = '>' + data_line.split('\t')[0] + '\n'  # Remove tab and extra length name
-                virus_trnas_fh.write(new_line)
-
-            elif 'Seq:' in data_line:
-                new_line = data_line.replace('Seq: ', '')
-                virus_trnas_fh.write(new_line)
-
-    # The above will have .trna, position, and length in id and description - need to "clean" and mask with Ns
-
-    # Make BLAST DB of host tRNAs and compare against viral tRNAs
-    # makeblastdb -in ../temp/Hosts_files/Hosts_tRNA_clean.fa -dbtype nucl -out ../temp/Hosts_files/Hosts_tRNA_clean
-
-    host_trna_db_fp = os.path.join(hosts_dir, os.path.basename(hosts_trnas_fp).rsplit('.', 1)[0])
-    makeblastdb_cmd = ['makeblastdb', '-in', hosts_trnas_fp, '-dbtype', 'nucl', '-out', host_trna_db_fp]
-
-    execute(makeblastdb_cmd)
-
-    virus_vs_host_trna_blast_out_fp = os.path.join(results_dir, f'Virus_tRNAs_vs_Host_tRNAs.{domain}.bln')
-    if not os.path.exists(virus_vs_host_trna_blast_out_fp):
-        trna_blast_outfmt = '6 qseqid sseqid pident length qlen slen qcovs qstart qend sstart send evalue bitscore'
-        # TODO .trna not part of virus name?
-        virus_vs_host_trna_blast_cmd = ['blastn', '-query', virus_trnas_fp, '-db', host_trna_db_fp, '-out',
-                                        virus_vs_host_trna_blast_out_fp, '-outfmt', trna_blast_outfmt,
-                                        '-num_threads', cpu_count]
-        execute(virus_vs_host_trna_blast_cmd)
-
-    # Mask tRNA regions
-    masked_trnas = {}
-
-    for record in SeqIO.parse(virus_trnas_fp, 'fasta'):
-        record.id = record.id.split('.')[0]  # .trna1
-        pos = record.description.split('(')[1].split('.')[0]
-        start_pos, end_pos = pos.split('-')
-        start_pos = int(start_pos)
-        end_pos = int(end_pos.strip(')'))
-
-        masked_trnas[record.id] = [start_pos, end_pos]
-
-    # Mask tRNAs of viral sequences
-    masked_viruses = []
-    for record in SeqIO.parse(viruses_fp, 'fasta'):
-
-        record_id = record.id
-
-        if record_id in masked_trnas:
-            start_pos, end_pos = masked_trnas[record_id]
-
-            if start_pos > end_pos:
-                feature = SeqFeature(FeatureLocation(end_pos, start_pos, strand=-1))
-            else:
-                feature = SeqFeature(FeatureLocation(start_pos, end_pos, strand=+1))
-            record.features.append(feature)
-
-            if start_pos > end_pos:
-                feature_seq = feature.extract(record.seq).reverse_complement()
-            else:
-                feature_seq = feature.extract(record.seq)
-
-            feature_len = len(feature_seq)
-
-            # String replace identified tRNA region with Ns
-            record.seq = Seq(str(record.seq).replace(str(feature_seq), 'N' * feature_len))
-
-        masked_viruses.append(record)
-
-    virus_trnas_cleaned_fp = os.path.join(virus_dir, f'Viruses_masked_tRNA.{domain}.fasta')
-    SeqIO.write(masked_viruses, virus_trnas_cleaned_fp, 'fasta')
-
-    trna_viruses_dir = os.path.join(virus_dir, f'Viruses_split_tRNA_{domain}_clean')
-    if not os.path.exists(trna_viruses_dir):
-        os.mkdir(trna_viruses_dir)
-
-    for masked_virus in masked_viruses:
-        tmp_fp = os.path.join(trna_viruses_dir, f'{sequence_id}.fasta')
-        SeqIO.write([masked_virus], tmp_fp, 'fasta')
-
-    # Now, FINALLY, run WIsH
-    # Run on all taxonomy
-    wish_aggregation_dir = os.path.join(main_prediction_dir, 'WIsH_aggregation')
-    if not os.path.exists(wish_aggregation_dir):
-        os.mkdir(wish_aggregation_dir)
-
-    # Lots of iterations - through EACH taxon directory
-    # Now iterate through each taxon directory
-    taxa_directories = [host_taxa_lump_dir] + host_taxa_subdirs  # == 'TAX_00_BIG_LUMP'
-    for taxa_dir in taxa_directories:
-
-        print(f'Processing taxon directory: {taxa_dir}')
-
-        # Get base directory - also the taxonomy
-        base_dir = os.path.basename(taxa_dir)
-
-        # "Temporary" output directories
-
-        all_taxa_wish_dir = os.path.join(wish_aggregation_dir, base_dir)  # So Big_Lump, TAX_Bog-22, etc...
-        if not os.path.exists(all_taxa_wish_dir):
-            os.mkdir(all_taxa_wish_dir)
-
-        wish_prediction_result_dir = os.path.join(all_taxa_wish_dir, 'WIsH_prediction_results')
-        if not os.path.exists(wish_prediction_result_dir):
-            os.mkdir(wish_prediction_result_dir)
-
-        # Doing now, because if this file exists, there is no need to do more WIsH
-        pval_final_fp = os.path.join(wish_prediction_result_dir, 'prediction.list')
-        if not os.path.exists(pval_final_fp):
-
-            agg_host_files_dir = os.path.join(all_taxa_wish_dir, 'Host_files_current')
-            if not os.path.exists(agg_host_files_dir):
-                os.mkdir(agg_host_files_dir)
-
-            agg_null_results_dir = os.path.join(all_taxa_wish_dir, 'NullModelResultDir')
-            if not os.path.exists(agg_null_results_dir):
-                os.mkdir(agg_null_results_dir)
-
-            agg_host_model_dir = os.path.join(all_taxa_wish_dir, 'Host_modelDir')
-            if not os.path.exists(agg_host_model_dir):
-                os.mkdir(agg_host_model_dir)
-
-            agg_decoy_seqs_dir = os.path.join(all_taxa_wish_dir, 'Excluded_decoy_sequences_current')
-            if not os.path.exists(agg_decoy_seqs_dir):
-                os.mkdir(agg_decoy_seqs_dir)
-
-            agg_decoy_viruses_dir = os.path.join(all_taxa_wish_dir, 'Decoy_viral_genomes')
-            if not os.path.exists(agg_decoy_viruses_dir):
-                os.mkdir(agg_decoy_viruses_dir)
-
-            # Copy decoy viruses
-            decoy_viruses_fps = glob(os.path.join(decoy_virus_dir, '*.fasta'), recursive=False)
-
-            print(f'Identified {len(decoy_viruses_fps)} decoy viruses')
-
-            for decoy_viruses_fp in decoy_viruses_fps:
-                if os.path.isfile(decoy_viruses_fp):
-                    if not os.path.exists(os.path.join(agg_decoy_viruses_dir, os.path.basename(decoy_viruses_fp))):
-                        shutil.copy(decoy_viruses_fp, agg_decoy_viruses_dir)
-
-            # Load up their taxonomy
-            decoy_virus_df = pd.read_csv(decoy_virus_taxonomy_fp, delimiter='\t', header=None, index_col=None,
-                                         names=['filename', 'genus', 'taxonomy'])
-
-            # Copy host files
-            # TODO Should we just create a list from during the creation of this directory? Or re-find them here?
-            host_contigs_fps = glob(os.path.join(taxa_dir, 'Host_*.fasta'), recursive=False)
-            host_contigs_num = len(host_contigs_fps)
-
-            print(f'Identified {host_contigs_num} host genomes')
-
-            for host_contigs_fp in host_contigs_fps:
-                if os.path.isfile(host_contigs_fp):
-                    if not os.path.exists(os.path.join(agg_host_files_dir, os.path.basename(host_contigs_fp))):
-                        shutil.copy(host_contigs_fp, agg_host_files_dir)
-
-            # Hmmm, does WIsH enforce everything in the directory it's run from?
-            os.chdir(results_dir)
-
-            # Build the models
-            # WIsH -c build -t ${THREADS2} -g ../temp/Host_files_current_${CHUNK} -m ../temp/Host_modelDir_${CHUNK}
-            existing_host_model_fps = glob(os.path.join(agg_host_model_dir, 'Host_*.mm'), recursive=False)  # from taxa_dir
-            if len(existing_host_model_fps) != host_contigs_num:
-                wish_build_cmd = ['WIsH', '-c', 'build', '-t', cpu_count, '-g', agg_host_files_dir,
-                                  '-m', agg_host_model_dir]
-                execute(wish_build_cmd)
-
-            # --> remove TAX_, for taxon, find those contig files, move to excluded decoy sequences
-            taxon_name = base_dir.replace('TAX_', '')
-            # TODO Change to ensure taxonomy isnt just a subset w/ str.contains
-            excluded_decoy_fns = decoy_virus_df[decoy_virus_df['taxonomy'].str.contains(taxon_name, regex=False)]['filename']
-
-            print(f'{len(excluded_decoy_fns)} "decoy" viral sequences were excluded due to taxon similarity')
-
-            # Remove any decoy viruses that MATCH to the taxonomy
-            moved = 0
-            for excluded_decoy_fn in excluded_decoy_fns:
-                excluded_decoy_fp = os.path.join(agg_decoy_viruses_dir, excluded_decoy_fn)  # from agg_host_files_dir
-                if os.path.exists(excluded_decoy_fp):  # If that sequence does exist in the decoy virus dir...
-                    try:
-                        shutil.move(excluded_decoy_fp, agg_decoy_seqs_dir)  # Move it out of there
-                        moved += 1
-                    except shutil.Error:  # If already exists, i.e. re-running this script
-                        print(f'WARNING: Error while moving {excluded_decoy_fn}, disregarding...')
-                        pass
-
-            print(f'Moved {moved} "decoy" viral sequences')
-
-            fns = ['llikelihood.matrix', 'prediction.list']
-            predict_result_fps = [os.path.join(agg_null_results_dir, fn) for fn in fns]
-            if not all(os.path.exists(fp) for fp in predict_result_fps):
-                wish_predict_cmd = ['WIsH', '-c', 'predict', '-t', cpu_count, '-g', agg_decoy_viruses_dir,
-                                    '-m', agg_host_model_dir, '-r', agg_null_results_dir, '-b', '1']
-
-                execute(wish_predict_cmd)
-
-            # Run null prediction
-            if not os.path.exists(os.path.join(agg_null_results_dir, 'nullParameters.tsv')):
-                wish_null_predict_cmd = ['ComputeNullParameters_R2.py', agg_null_results_dir]
-                execute(wish_null_predict_cmd)
-
-            matrix_pval_fp = os.path.join(agg_null_results_dir, 'pvalues.matrix')
-
-            if not os.path.exists(matrix_pval_fp):
-
-                wish_final_predict_cmd = ['WIsH', '-c', 'predict', '-t', cpu_count, '-g', viruses_dir, '-m',
-                                          agg_host_model_dir, '-r', wish_prediction_result_dir, '-b', '1', '-p', '-n',
-                                          f'{agg_null_results_dir}/nullParameters.tsv']
-
-                execute(wish_final_predict_cmd)
-                # Will also generate predictions.list
-
-            # Moves the excluded decoy viruses back to the original decoy virus directory, but there's no need as decoy
-            # files are copied to the "temporary" location, then removed from that location
-            # TODO Realized why there was a "current" decoy viruses... it was a location to temporarily save decoys and then
-            # TODO move them back... but that isn't necessary.
-
-            # Can delete everything that isn't likelihood.matrix, prediction.list, pvalues.matrix
-            tmp_dirs = [agg_host_files_dir, agg_host_model_dir, agg_null_results_dir, agg_decoy_seqs_dir,
-                        agg_decoy_viruses_dir]
-            for tmp_dir in tmp_dirs:
-                print(f'Removing temporary directory: {tmp_dir}')
-                shutil.rmtree(tmp_dir)
-
-    print(f'Removing taxonomy directories created for taxon-aware WIsH runs...')
-    shutil.rmtree(host_taxonomies_dir)
-
-# Once everything is done, need to integrate everything
 final_results_dir = os.path.join(output_dir, 'results')
+# Putting this here, because if EVERYTHING has been run, don't want to re-run it again
 if not os.path.exists(final_results_dir):
+
+    for domain in domains:
+
+        domain_dir = os.path.join(output_dir, domain)
+        check_and_create_dir(domain_dir)
+
+        main_prediction_dir = os.path.join(domain_dir, 'Virus_Host_Predictions')
+        check_and_create_dir(main_prediction_dir)
+
+        results_dir = os.path.join(domain_dir, 'results')
+        check_and_create_dir(results_dir)
+
+        # Get list of host files
+        # TODO Currently using *.fasta, but what if users have fna or other?
+        host_dir_to_use = archaea_hostdir if domain == 'Archaea' else bacteria_hostdir
+        host_fps = glob(os.path.join(host_dir_to_use, '*.fasta'), recursive=False)
+        host_fps_num = len(host_fps)
+
+        print(f'Identified {host_fps_num} host files')
+
+        hosts_dir = os.path.join(main_prediction_dir, 'Host_files')
+        if not os.path.exists(hosts_dir):
+            os.mkdir(hosts_dir)
+
+        host_taxonomies_dir = os.path.join(hosts_dir, 'host_taxonomies')
+        host_taxonomies_dir = check_and_create_dir(host_taxonomies_dir)
+
+        host_taxa_lump_dir = os.path.join(host_taxonomies_dir, 'TAX_00_BIG_LUMP')
+        host_taxa_lump_dir = check_and_create_dir(host_taxa_lump_dir)
+
+        contig_mapping_ids = {}  # For ALL
+
+        taxa_level_mapping = {}  # For host to host's contig
+
+        print(f'Updating host names')
+
+        for host_fp in host_fps:
+            host_name = os.path.basename(host_fp).split('.')[0]
+
+            num_hosts = len(taxa_level_mapping) + 1  # Could have a counter here, but the keys here are an accurate count
+            new_host_name = f'Host_{num_hosts:03}'
+
+            # IN THE END, everything will be combined into a SINGLE host file, with ">Host_021_Contig_0156" as sequence ids
+            # might as well do that here
+
+            for i, record in enumerate(SeqIO.parse(host_fp, 'fasta'), start=1):  # >Host_049_Contig_0001
+
+                contig_name = f'{new_host_name}_Contig_{i:04}'
+
+                contig_mapping_ids[len(contig_mapping_ids)] = {
+                    'host_new': new_host_name,
+                    'host_old': host_name,
+                    'contig_new': contig_name,
+                    'contig_old': record.id
+                }
+
+                record.id = contig_name
+                record.description = ''
+
+                # Need to write contig-level information here, so later can join up with host taxas
+                if new_host_name not in taxa_level_mapping:
+                    taxa_level_mapping[new_host_name] = [record]
+                else:
+                    taxa_level_mapping[new_host_name].append(record)  # Needs to be new host name
+
+            # Write each host genome file with new sequence ids to - CANT until know the taxa
+
+        # Handle the organization...
+        # Creating mapping of host name dataframe to write more easily
+        host_mapping_df = pd.DataFrame().from_dict(contig_mapping_ids, orient='index')
+
+        # Now need to read in host taxonomy to build host genus map
+        taxonomy_fp = archaea_taxon if domain == 'Archaea' else bacteria_taxon
+        taxonomy_df = pd.read_csv(taxonomy_fp, delimiter='\t', index_col=0, header=None,
+                                  names=['host_id', 'taxa'])
+
+        host_mapping_df = host_mapping_df.merge(taxonomy_df, left_on='host_old', right_on='host_id')
+
+        host_mapping_df['domain'] = domain
+
+        all_host_mapping_dfs.append(host_mapping_df)
+
+        # Write individual hosts out in one big directory
+        print(f'Writing all renamed host files {len(taxa_level_mapping)} to taxonomic lump directory')
+        for host, host_contigs in taxa_level_mapping.items():
+
+            host_specific_fp = os.path.join(host_taxa_lump_dir, f'{host}.fasta')
+            SeqIO.write(host_contigs, host_specific_fp, 'fasta')
+
+        # Write all to a single file for BLAST, tRNA-scan, etc
+        print('Writing all renamed host files to single file')
+        all_contigs = list(itertools.chain.from_iterable(taxa_level_mapping.values()))
+
+        hosts_fp = os.path.join(hosts_dir, 'Hosts.fna')
+        SeqIO.write(all_contigs, hosts_fp, 'fasta')
+
+        host_mapping_fp = os.path.join(hosts_dir, 'Host_mapping.tsv')
+        host_mapping_df.to_csv(host_mapping_fp, sep='\t', index=False)
+
+        # Create new directories based on genera
+        print(f'Writing taxon-specific directories with their individual genomes')
+        host_taxas = host_mapping_df['taxa'].unique().tolist()
+        host_taxa_subdirs = []
+        for host_taxa in tqdm(host_taxas, total=len(host_taxas), unit=' host taxas', disable=None):
+            host_taxa_name = f'TAX_{host_taxa.replace(" ", "_")}'
+            host_taxa_subdir = os.path.join(host_taxonomies_dir, host_taxa_name)
+
+            if not os.path.exists(host_taxa_subdir):
+                os.mkdir(host_taxa_subdir)
+
+            host_taxa_subdirs.append(host_taxa_subdir)
+
+            # Need to create TAXA-specific records
+            # Get all hosts with that taxa
+            host_contigs_by_taxa = host_mapping_df[host_mapping_df['taxa'] == host_taxa]  # TODO Check for spaces?
+            # Then grab all contigs of that host
+            host_contigs_in_taxa = host_contigs_by_taxa['host_new'].tolist()
+            host_taxa_dict = {k: v for k, v in taxa_level_mapping.items() if k in host_contigs_in_taxa}
+
+            # Now write each HOST's contigs in the same taxa directory
+            for host, contigs in host_taxa_dict.items():
+                # host_taxa_contigs_records = [rec for rec in hosts_to_write if rec.id in contigs]
+
+                host_taxa_contigs_fp = os.path.join(host_taxa_subdir, f'{host}.fasta')
+                SeqIO.write(contigs, host_taxa_contigs_fp, 'fasta')
+
+            # TODO I really dont like how there are 3 different mapping files, AND separate dirs for each
+
+        # Run prophage BLAST
+        # Make BLAST DB
+        host_db_fp = os.path.join(hosts_dir, os.path.basename(hosts_fp).rsplit('.', 1)[0])
+
+        exts = ['nin', 'nhr', 'nsq']
+        host_db_fps = [glob(f'{host_db_fp}*{ext}', recursive=False) for ext in exts]
+        host_db_fps = list(itertools.chain.from_iterable(host_db_fps))
+
+        if len(host_db_fps) != 3:
+            makeblastdb_cmd = ['makeblastdb', '-in', hosts_fp, '-dbtype', 'nucl', '-out', host_db_fp]
+            execute(makeblastdb_cmd)
+
+        # Run BLAST
+        blast_outfmt = '6 qseqid sseqid pident length qlen slen qstart qend sstart send evalue bitscore'
+        host_blast_out_fp = os.path.join(results_dir, f'Prophageblast_Viruses_vs_Hosts.{domain}.bln')
+        if not os.path.exists(host_blast_out_fp):
+            host_blast_cmd = ['blastn', '-task', 'megablast', '-query', viruses_fp, '-db', host_db_fp, '-out',
+                              host_blast_out_fp, '-outfmt', blast_outfmt,
+                              '-num_threads', cpu_count]
+            execute(host_blast_cmd)
+
+        # Run CRISPR
+        minced_out_fp = os.path.join(hosts_dir, os.path.basename(hosts_fp).rsplit('.', 1)[0] + '.crisprs')
+        if not os.path.exists(minced_out_fp):
+            minced_cmd = ['minced', '-spacers', '-minNR', '2', hosts_fp, minced_out_fp]
+            execute(minced_cmd)
+
+        # then make blast db of viruses
+        virus_db_fp = os.path.join(virus_dir, os.path.basename(viruses_fp).rsplit('.', 1)[0])
+
+        virus_db_fps = [glob(f'{virus_db_fp}*{ext}', recursive=False) for ext in exts]
+        virus_db_fps = list(itertools.chain.from_iterable(virus_db_fps))
+
+        if len(virus_db_fps) != 3:
+            makeblastdb_cmd = ['makeblastdb', '-in', viruses_fp, '-dbtype', 'nucl', '-out', virus_db_fp]
+
+            execute(makeblastdb_cmd)
+
+        # then blast host spacers against viruses
+        host_spacers = os.path.join(hosts_dir, 'Hosts_spacers.fa')  # Created by minced
+        spacer_blast_out_fp = os.path.join(results_dir, f'CRISPR_Host_spacers_vs_Viruses.{domain}.bln')
+        if not os.path.exists(spacer_blast_out_fp):
+            spacer_blast_cmd = ['blastn', '-query', host_spacers, '-db', virus_db_fp, '-out', spacer_blast_out_fp,
+                                '-outfmt', blast_outfmt,
+                                '-num_threads', cpu_count]
+            execute(spacer_blast_cmd)
+
+        # Reformat virus, split into 5K batches, run each batch, then run tRNA-Scan on each batch
+        group_viruses_dir = os.path.join(virus_dir, 'Viruses_split')
+        if not os.path.exists(group_viruses_dir):
+            os.mkdir(group_viruses_dir)
+
+        mode = 'A' if domain == 'Archaea' else 'B'
+
+        viruses_trnascan_fp = os.path.join(main_prediction_dir, f'Viruses_tRNA.{domain}.trnascan')
+
+        if not os.path.exists(viruses_trnascan_fp):
+
+            grouped_viruses_fps = []
+            with open(viruses_fp, 'r') as viruses_fh:
+
+                grouped_records = list(divide_chunks([record for record in SeqIO.parse(viruses_fp, 'fasta')], 5000))
+
+                for i, group_record in enumerate(grouped_records):
+                    grouped_record_fp = os.path.join(group_viruses_dir, f'Viruses_{i}.fasta')
+
+                    SeqIO.write(group_record, grouped_record_fp, 'fasta')
+
+                    # Add to list in order to run
+                    grouped_viruses_fps.append(grouped_record_fp)
+
+            trna_virus_pool = mp.Pool(processes=int(cpu_count))
+
+            grouped_viruses_trnascan_fps = []
+            for grouped_viruses_fp in grouped_viruses_fps:
+                trna_scan_fp = f"{grouped_viruses_fp.rsplit('.', 1)[0]}.trnascan"
+
+                if not os.path.exists(trna_scan_fp):
+
+                    trna_scan_cmd = ['tRNAscan-SE', f'-{mode}', '-f', trna_scan_fp, grouped_viruses_fp]
+
+                    trna_virus_pool.apply_async(execute, args=(trna_scan_cmd,))
+                    # execute(trna_scan_cmd)
+
+                grouped_viruses_trnascan_fps.append(trna_scan_fp)
+
+            trna_virus_pool.close()
+            trna_virus_pool.join()
+
+            # Now combine all those and remove temporary files
+            with open(viruses_trnascan_fp, 'w') as viruses_trnascan_fh:  # Always ensure this is overwritten
+                for fp in grouped_viruses_trnascan_fps:
+                    with open(fp) as fh:
+                        for line in fh:
+                            viruses_trnascan_fh.write(line)
+
+            # And remove old files
+            for fp in grouped_viruses_fps:
+                os.remove(fp)
+            for fp in grouped_viruses_trnascan_fps:
+                os.remove(fp)
+
+        # Now do the exact same thing for hosts # TODO Create function
+        # Reformat virus, split into 5K batches, run each batch, then run tRNA-Scan on each batch
+
+        mode = 'A' if domain == 'Archaea' else 'B'
+
+        hosts_trnascan_fp = os.path.join(hosts_dir, f'Hosts_tRNA.{domain}.trnascan')
+
+        if not os.path.exists(hosts_trnascan_fp):
+
+            grouped_hosts_fps = []
+            with open(hosts_fp, 'r') as hosts_fh:
+
+                grouped_records = list(divide_chunks([record for record in SeqIO.parse(hosts_fp, 'fasta')], 10000))
+
+                for i, group_record in enumerate(grouped_records):
+                    grouped_record_fp = os.path.join(group_viruses_dir, f'Hosts_{i}.fasta')
+
+                    SeqIO.write(group_record, grouped_record_fp, 'fasta')
+
+                    # Add to list in order to run
+                    grouped_hosts_fps.append(grouped_record_fp)
+
+            trna_host_pool = mp.Pool(processes=int(cpu_count))
+
+            grouped_hosts_trnascan_fps = []
+            for grouped_hosts_fp in grouped_hosts_fps:
+                trna_scan_fp = f"{grouped_hosts_fp.rsplit('.', 1)[0]}.trnascan"
+
+                if not os.path.exists(trna_scan_fp):
+                    trna_scan_cmd = ['tRNAscan-SE', f'-{mode}', '-f', trna_scan_fp, grouped_hosts_fp]
+                    # execute(trna_scan_cmd)
+                    trna_host_pool.apply_async(execute, args=(trna_scan_cmd,))
+
+                grouped_hosts_trnascan_fps.append(trna_scan_fp)
+
+            trna_host_pool.close()
+            trna_host_pool.join()
+
+            # Now combine all those and remove temporary files
+
+            with open(hosts_trnascan_fp, 'w') as hosts_trnascan_fh:
+                for fp in grouped_hosts_trnascan_fps:
+                    with open(fp) as fh:
+                        for line in fh:
+                            hosts_trnascan_fh.write(line)
+
+            # And remove old files
+            for fp in grouped_hosts_fps:
+                os.remove(fp)
+            for fp in grouped_hosts_trnascan_fps:
+                os.remove(fp)
+
+        # "Convert" the tRNA results into fasta sequences
+        hosts_trnas_fp = os.path.join(hosts_dir, f'Hosts_tRNA.{domain}.clean.fasta')
+        with open(hosts_trnascan_fp, 'r') as hosts_trnascan_fh, open(hosts_trnas_fp, 'w') as hosts_trnas_fh:
+            for data_line in hosts_trnascan_fh:
+
+                if 'Length: ' in data_line and 'Error' not in data_line:
+                    new_line = '>' + data_line.split('\t')[0] + '\n'  # Remove tab and extra length name
+                    hosts_trnas_fh.write(new_line)
+
+                elif 'Seq:' in data_line:
+                    new_line = data_line.replace('Seq: ', '')
+                    hosts_trnas_fh.write(new_line)
+
+        virus_trnas_fp = os.path.join(virus_dir, f'Viruses_tRNA.{domain}.clean.fasta')
+        with open(viruses_trnascan_fp, 'r') as viruses_trnascan_fh, open(virus_trnas_fp, 'w') as virus_trnas_fh:
+            for data_line in viruses_trnascan_fh:
+                if 'Length: ' in data_line and 'Error' not in data_line:
+                    new_line = '>' + data_line.split('\t')[0] + '\n'  # Remove tab and extra length name
+                    virus_trnas_fh.write(new_line)
+
+                elif 'Seq:' in data_line:
+                    new_line = data_line.replace('Seq: ', '')
+                    virus_trnas_fh.write(new_line)
+
+        # The above will have .trna, position, and length in id and description - need to "clean" and mask with Ns
+
+        # Make BLAST DB of host tRNAs and compare against viral tRNAs
+        # makeblastdb -in ../temp/Hosts_files/Hosts_tRNA_clean.fa -dbtype nucl -out ../temp/Hosts_files/Hosts_tRNA_clean
+
+        host_trna_db_fp = os.path.join(hosts_dir, os.path.basename(hosts_trnas_fp).rsplit('.', 1)[0])
+        makeblastdb_cmd = ['makeblastdb', '-in', hosts_trnas_fp, '-dbtype', 'nucl', '-out', host_trna_db_fp]
+
+        execute(makeblastdb_cmd)
+
+        virus_vs_host_trna_blast_out_fp = os.path.join(results_dir, f'Virus_tRNAs_vs_Host_tRNAs.{domain}.bln')
+        if not os.path.exists(virus_vs_host_trna_blast_out_fp):
+            trna_blast_outfmt = '6 qseqid sseqid pident length qlen slen qcovs qstart qend sstart send evalue bitscore'
+            # TODO .trna not part of virus name?
+            virus_vs_host_trna_blast_cmd = ['blastn', '-query', virus_trnas_fp, '-db', host_trna_db_fp, '-out',
+                                            virus_vs_host_trna_blast_out_fp, '-outfmt', trna_blast_outfmt,
+                                            '-num_threads', cpu_count]
+            execute(virus_vs_host_trna_blast_cmd)
+
+        # Mask tRNA regions
+        masked_trnas = {}
+
+        for record in SeqIO.parse(virus_trnas_fp, 'fasta'):
+            record.id = record.id.split('.')[0]  # .trna1
+            pos = record.description.split('(')[1].split('.')[0]
+            start_pos, end_pos = pos.split('-')
+            start_pos = int(start_pos)
+            end_pos = int(end_pos.strip(')'))
+
+            masked_trnas[record.id] = [start_pos, end_pos]
+
+        # Mask tRNAs of viral sequences
+        masked_viruses = []
+        for record in SeqIO.parse(viruses_fp, 'fasta'):
+
+            record_id = record.id
+
+            if record_id in masked_trnas:
+                start_pos, end_pos = masked_trnas[record_id]
+
+                if start_pos > end_pos:
+                    feature = SeqFeature(FeatureLocation(end_pos, start_pos, strand=-1))
+                else:
+                    feature = SeqFeature(FeatureLocation(start_pos, end_pos, strand=+1))
+                record.features.append(feature)
+
+                if start_pos > end_pos:
+                    feature_seq = feature.extract(record.seq).reverse_complement()
+                else:
+                    feature_seq = feature.extract(record.seq)
+
+                feature_len = len(feature_seq)
+
+                # String replace identified tRNA region with Ns
+                record.seq = Seq(str(record.seq).replace(str(feature_seq), 'N' * feature_len))
+
+            masked_viruses.append(record)
+
+        virus_trnas_cleaned_fp = os.path.join(virus_dir, f'Viruses_masked_tRNA.{domain}.fasta')
+        SeqIO.write(masked_viruses, virus_trnas_cleaned_fp, 'fasta')
+
+        trna_viruses_dir = os.path.join(virus_dir, f'Viruses_split_tRNA_{domain}_clean')
+        if not os.path.exists(trna_viruses_dir):
+            os.mkdir(trna_viruses_dir)
+
+        for masked_virus in masked_viruses:
+            tmp_fp = os.path.join(trna_viruses_dir, f'{sequence_id}.fasta')
+            SeqIO.write([masked_virus], tmp_fp, 'fasta')
+
+        # Now, FINALLY, run WIsH
+        # Run on all taxonomy
+        wish_aggregation_dir = os.path.join(main_prediction_dir, 'WIsH_aggregation')
+        if not os.path.exists(wish_aggregation_dir):
+            os.mkdir(wish_aggregation_dir)
+
+        # Lots of iterations - through EACH taxon directory
+        # Now iterate through each taxon directory
+        taxa_directories = [host_taxa_lump_dir] + host_taxa_subdirs  # == 'TAX_00_BIG_LUMP'
+        for taxa_dir in taxa_directories:
+
+            print(f'Processing taxon directory: {taxa_dir}')
+
+            # Get base directory - also the taxonomy
+            base_dir = os.path.basename(taxa_dir)
+
+            # "Temporary" output directories
+
+            all_taxa_wish_dir = os.path.join(wish_aggregation_dir, base_dir)  # So Big_Lump, TAX_Bog-22, etc...
+            if not os.path.exists(all_taxa_wish_dir):
+                os.mkdir(all_taxa_wish_dir)
+
+            wish_prediction_result_dir = os.path.join(all_taxa_wish_dir, 'WIsH_prediction_results')
+            if not os.path.exists(wish_prediction_result_dir):
+                os.mkdir(wish_prediction_result_dir)
+
+            # Doing now, because if this file exists, there is no need to do more WIsH
+            pval_final_fp = os.path.join(wish_prediction_result_dir, 'prediction.list')
+            if not os.path.exists(pval_final_fp):
+
+                agg_host_files_dir = os.path.join(all_taxa_wish_dir, 'Host_files_current')
+                if not os.path.exists(agg_host_files_dir):
+                    os.mkdir(agg_host_files_dir)
+
+                agg_null_results_dir = os.path.join(all_taxa_wish_dir, 'NullModelResultDir')
+                if not os.path.exists(agg_null_results_dir):
+                    os.mkdir(agg_null_results_dir)
+
+                agg_host_model_dir = os.path.join(all_taxa_wish_dir, 'Host_modelDir')
+                if not os.path.exists(agg_host_model_dir):
+                    os.mkdir(agg_host_model_dir)
+
+                agg_decoy_seqs_dir = os.path.join(all_taxa_wish_dir, 'Excluded_decoy_sequences_current')
+                if not os.path.exists(agg_decoy_seqs_dir):
+                    os.mkdir(agg_decoy_seqs_dir)
+
+                agg_decoy_viruses_dir = os.path.join(all_taxa_wish_dir, 'Decoy_viral_genomes')
+                if not os.path.exists(agg_decoy_viruses_dir):
+                    os.mkdir(agg_decoy_viruses_dir)
+
+                # Copy decoy viruses
+                decoy_viruses_fps = glob(os.path.join(decoy_virus_dir, '*.fasta'), recursive=False)
+
+                print(f'Identified {len(decoy_viruses_fps)} decoy viruses')
+
+                for decoy_viruses_fp in decoy_viruses_fps:
+                    if os.path.isfile(decoy_viruses_fp):
+                        if not os.path.exists(os.path.join(agg_decoy_viruses_dir, os.path.basename(decoy_viruses_fp))):
+                            shutil.copy(decoy_viruses_fp, agg_decoy_viruses_dir)
+
+                # Load up their taxonomy
+                decoy_virus_df = pd.read_csv(decoy_virus_taxonomy_fp, delimiter='\t', header=None, index_col=None,
+                                             names=['filename', 'genus', 'taxonomy'])
+
+                # Copy host files
+                # TODO Should we just create a list from during the creation of this directory? Or re-find them here?
+                host_contigs_fps = glob(os.path.join(taxa_dir, 'Host_*.fasta'), recursive=False)
+                host_contigs_num = len(host_contigs_fps)
+
+                print(f'Identified {host_contigs_num} host genomes')
+
+                for host_contigs_fp in host_contigs_fps:
+                    if os.path.isfile(host_contigs_fp):
+                        if not os.path.exists(os.path.join(agg_host_files_dir, os.path.basename(host_contigs_fp))):
+                            shutil.copy(host_contigs_fp, agg_host_files_dir)
+
+                # Hmmm, does WIsH enforce everything in the directory it's run from?
+                os.chdir(results_dir)
+
+                # Build the models
+                # WIsH -c build -t ${THREADS2} -g ../temp/Host_files_current_${CHUNK} -m ../temp/Host_modelDir_${CHUNK}
+                existing_host_model_fps = glob(os.path.join(agg_host_model_dir, 'Host_*.mm'), recursive=False)  # from taxa_dir
+                if len(existing_host_model_fps) != host_contigs_num:
+                    wish_build_cmd = ['WIsH', '-c', 'build', '-t', cpu_count, '-g', agg_host_files_dir,
+                                      '-m', agg_host_model_dir]
+                    execute(wish_build_cmd)
+
+                # --> remove TAX_, for taxon, find those contig files, move to excluded decoy sequences
+                taxon_name = base_dir.replace('TAX_', '')
+                # TODO Change to ensure taxonomy isnt just a subset w/ str.contains
+                excluded_decoy_fns = decoy_virus_df[decoy_virus_df['taxonomy'].str.contains(taxon_name, regex=False)]['filename']
+
+                print(f'{len(excluded_decoy_fns)} "decoy" viral sequences were excluded due to taxon similarity')
+
+                # Remove any decoy viruses that MATCH to the taxonomy
+                moved = 0
+                for excluded_decoy_fn in excluded_decoy_fns:
+                    excluded_decoy_fp = os.path.join(agg_decoy_viruses_dir, excluded_decoy_fn)  # from agg_host_files_dir
+                    if os.path.exists(excluded_decoy_fp):  # If that sequence does exist in the decoy virus dir...
+                        try:
+                            shutil.move(excluded_decoy_fp, agg_decoy_seqs_dir)  # Move it out of there
+                            moved += 1
+                        except shutil.Error:  # If already exists, i.e. re-running this script
+                            print(f'WARNING: Error while moving {excluded_decoy_fn}, disregarding...')
+                            pass
+
+                print(f'Moved {moved} "decoy" viral sequences')
+
+                fns = ['llikelihood.matrix', 'prediction.list']
+                predict_result_fps = [os.path.join(agg_null_results_dir, fn) for fn in fns]
+                if not all(os.path.exists(fp) for fp in predict_result_fps):
+                    wish_predict_cmd = ['WIsH', '-c', 'predict', '-t', cpu_count, '-g', agg_decoy_viruses_dir,
+                                        '-m', agg_host_model_dir, '-r', agg_null_results_dir, '-b', '1']
+
+                    execute(wish_predict_cmd)
+
+                # Run null prediction
+                if not os.path.exists(os.path.join(agg_null_results_dir, 'nullParameters.tsv')):
+                    wish_null_predict_cmd = ['ComputeNullParameters_R2.py', agg_null_results_dir]
+                    execute(wish_null_predict_cmd)
+
+                matrix_pval_fp = os.path.join(agg_null_results_dir, 'pvalues.matrix')
+
+                if not os.path.exists(matrix_pval_fp):
+
+                    wish_final_predict_cmd = ['WIsH', '-c', 'predict', '-t', cpu_count, '-g', viruses_dir, '-m',
+                                              agg_host_model_dir, '-r', wish_prediction_result_dir, '-b', '1', '-p', '-n',
+                                              f'{agg_null_results_dir}/nullParameters.tsv']
+
+                    execute(wish_final_predict_cmd)
+                    # Will also generate predictions.list
+
+                # Moves the excluded decoy viruses back to the original decoy virus directory, but there's no need as decoy
+                # files are copied to the "temporary" location, then removed from that location
+                # TODO Realized why there was a "current" decoy viruses... it was a location to temporarily save decoys and then
+                # TODO move them back... but that isn't necessary.
+
+                # Can delete everything that isn't likelihood.matrix, prediction.list, pvalues.matrix
+                tmp_dirs = [agg_host_files_dir, agg_host_model_dir, agg_null_results_dir, agg_decoy_seqs_dir,
+                            agg_decoy_viruses_dir]
+                for tmp_dir in tmp_dirs:
+                    print(f'Removing temporary directory: {tmp_dir}')
+                    shutil.rmtree(tmp_dir)
+
+        print(f'Removing taxonomy directories created for taxon-aware WIsH runs...')
+        shutil.rmtree(host_taxonomies_dir)
+    # Once everything is done, need to integrate everything
+
     os.mkdir(final_results_dir)
+
+else:
+    # Still need to generate the mapping data
+
+    for domain in domains:
+
+        host_dir_to_use = archaea_hostdir if domain == 'Archaea' else bacteria_hostdir
+        host_fps = glob(os.path.join(host_dir_to_use, '*.fasta'), recursive=False)
+
+        contig_mapping_ids = {}  # For ALL
+
+        taxa_level_mapping = {}  # For host to host's contig
+
+        for host_fp in host_fps:
+            host_name = os.path.basename(host_fp).split('.')[0]
+
+            num_hosts = len(taxa_level_mapping) + 1
+            new_host_name = f'Host_{num_hosts:03}'
+
+            for i, record in enumerate(SeqIO.parse(host_fp, 'fasta'), start=1):  # >Host_049_Contig_0001
+
+                contig_name = f'{new_host_name}_Contig_{i:04}'
+
+                contig_mapping_ids[len(contig_mapping_ids)] = {
+                    'host_new': new_host_name,
+                    'host_old': host_name,
+                    'contig_new': contig_name,
+                    'contig_old': record.id
+                }
+
+                record.id = contig_name
+                record.description = ''
+
+                # Need to write contig-level information here, so later can join up with host taxas
+                if new_host_name not in taxa_level_mapping:
+                    taxa_level_mapping[new_host_name] = [record]
+                else:
+                    taxa_level_mapping[new_host_name].append(record)  # Needs to be new host name
+
+        # Handle the organization...
+        # Creating mapping of host name dataframe to write more easily
+        host_mapping_df = pd.DataFrame().from_dict(contig_mapping_ids, orient='index')
+
+        # Now need to read in host taxonomy to build host genus map
+        taxonomy_fp = archaea_taxon if domain == 'Archaea' else bacteria_taxon
+        taxonomy_df = pd.read_csv(taxonomy_fp, delimiter='\t', index_col=0, header=None,
+                                  names=['host_id', 'taxa'])
+
+        host_mapping_df = host_mapping_df.merge(taxonomy_df, left_on='host_old', right_on='host_id')
+
+        host_mapping_df['domain'] = domain
+
+        all_host_mapping_dfs.append(host_mapping_df)
 
 # CRISPR, Prophage, tRNA
 # Originally 2 moves and 2 seds, and concat for *each* set
@@ -862,8 +918,9 @@ for analysis_type in analysis_types:
     merged_blast_df = pd.concat(blast_dfs, ignore_index=True)
 
     # Python can handle, but R can't
-    if ',' in merged_blast_df['bitscore'].iloc[0]:
-        merged_blast_df['bitscore'] = merged_blast_df['bitscore'].str.strip(',')
+    if not isinstance(merged_blast_df['bitscore'].iloc[0], float):
+        if ',' in merged_blast_df['bitscore'].iloc[0]:
+            merged_blast_df['bitscore'] = merged_blast_df['bitscore'].str.strip(',')
 
     merged_blast_fp = os.path.join(final_results_dir, f'{analysis_type}.bln')
     merged_blast_df.to_csv(merged_blast_fp, index=False, header=False)
@@ -912,8 +969,9 @@ if not os.path.exists(v_tRNAs_vs_h_tRNAs_clean_fp):
                                         delimiter='\t')
 
     # TODO Figure this out
-    if ',' in v_tRNAs_vs_h_tRNAs_df['bitscore'].iloc[0]:
-        v_tRNAs_vs_h_tRNAs_df['bitscore'] = v_tRNAs_vs_h_tRNAs_df['bitscore'].str.strip(',')
+    if not isinstance(merged_blast_df['bitscore'].iloc[0], float):
+        if ',' in v_tRNAs_vs_h_tRNAs_df['bitscore'].iloc[0]:
+            v_tRNAs_vs_h_tRNAs_df['bitscore'] = v_tRNAs_vs_h_tRNAs_df['bitscore'].str.strip(',')
 
     v_tRNAs_vs_h_tRNAs_df = v_tRNAs_vs_h_tRNAs_df[~(v_tRNAs_vs_h_tRNAs_df['qseqid'].isin(perfect_matches) |
                                                     v_tRNAs_vs_h_tRNAs_df['sseqid'].isin(perfect_matches))]
@@ -936,7 +994,8 @@ for domain in domains:
     domain_prediction_df = pd.concat(domain_prediction_dfs, ignore_index=True)
 
     replace = 'ARC' if domain == 'Archaea' else 'BAC'
-    domain_prediction_df['Best hit among provided hosts'] = domain_prediction_df['Best hit among provided hosts'].str.replace('Host_', f'{replace}_Host_')
+    domain_prediction_df['Best hit among provided hosts'] = \
+        domain_prediction_df['Best hit among provided hosts'].str.replace('Host_', f'{replace}_Host_')
 
     # Could do now or later...
     domain_prediction_df = domain_prediction_df[domain_prediction_df['p-value if null parameters provided'] <= 0.05]
