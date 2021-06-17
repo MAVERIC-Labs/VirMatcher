@@ -1021,10 +1021,6 @@ else:
 
 execute(combine_cmd)
 
-# Clean up
-if not args.python_aggregator:
-    os.remove(os.path.join(final_results_dir, 'Aggregator_combine_results.R'))
-
 # Rename results
 results_df = pd.read_csv(results_fp, header=0, index_col=None, delimiter='\t')
 
