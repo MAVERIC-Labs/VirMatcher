@@ -268,12 +268,10 @@ except TypeError:  # Doesn't exist, NoneType
 
 # Re-organized virus section. Originally, viruses were handled in Archaea, and then alluded to in Bacteria
 virus_dir = os.path.join(output_dir, 'Virus_files')
-if not os.path.exists(virus_dir):
-    os.mkdir(virus_dir)
+check_and_create_dir(virus_dir)
 
 viruses_dir = os.path.join(output_dir, 'Virus_individuals')
-if not os.path.exists(viruses_dir):
-    os.mkdir(viruses_dir)
+check_and_create_dir(viruses_dir)
 
 # Original code copied user viruses to temp, removed sequence dups, reformatted to fastawrap=80
 # Created a map between "Virus_0000x" and sequence IDs, reversed the mapping, then renamed the viruses to a new file
@@ -311,16 +309,13 @@ domains = ['Archaea', 'Bacteria']
 for domain in domains:
 
     domain_dir = os.path.join(output_dir, domain)
-    if not os.path.exists(domain_dir):
-        os.mkdir(domain_dir)
+    check_and_create_dir(domain_dir)
 
     main_prediction_dir = os.path.join(domain_dir, 'Virus_Host_Predictions')
-    if not os.path.exists(main_prediction_dir):
-        os.mkdir(main_prediction_dir)
+    check_and_create_dir(main_prediction_dir)
 
     results_dir = os.path.join(domain_dir, 'results')
-    if not os.path.exists(results_dir):
-        os.mkdir(results_dir)
+    check_and_create_dir(results_dir)
 
     # Get list of host files
     # TODO Currently using *.fasta, but what if users have fna or other?
@@ -866,6 +861,10 @@ for analysis_type in analysis_types:
 
     merged_blast_df = pd.concat(blast_dfs, ignore_index=True)
 
+    # Python can handle, but R can't
+    if ',' in merged_blast_df['bitscore'].iloc[0]:
+        merged_blast_df['bitscore'] = merged_blast_df['bitscore'].str.strip(',')
+
     merged_blast_fp = os.path.join(final_results_dir, f'{analysis_type}.bln')
     merged_blast_df.to_csv(merged_blast_fp, index=False, header=False)
 
@@ -876,8 +875,11 @@ if not os.path.exists(v_tRNAs_vs_h_tRNAs_clean_fp):
     trna_dfs = []
     for domain in domains:
 
+        domain_dir = os.path.join(output_dir, domain)
+        main_prediction_dir = os.path.join(domain_dir, 'results')
+
         # Do BLAST
-        blast_out_fp = os.path.join(final_results_dir, f'VIRUSES_tRNAs_vs_Promiscuous_tRNAs.{domain}.bln')
+        blast_out_fp = os.path.join(main_prediction_dir, f'VIRUSES_tRNAs_vs_Promiscuous_tRNAs.{domain}.bln')
 
         if not os.path.exists(blast_out_fp):
 
@@ -896,24 +898,28 @@ if not os.path.exists(v_tRNAs_vs_h_tRNAs_clean_fp):
 
                 # Else dont run
 
-            # This is the viral tRNAs versus the promiscuous tRNAs
-            blast_out_df = pd.read_csv(blast_out_fp, header=None, index_col=None, names=tRNA_headers)
-            trna_dfs.append(blast_out_df)
+        # This is the viral tRNAs versus the promiscuous tRNAs
+        blast_out_df = pd.read_csv(blast_out_fp, header=None, index_col=None, names=tRNA_headers, delimiter='\t')
+        trna_dfs.append(blast_out_df)
 
-        merged_blast_df = pd.concat(trna_dfs, ignore_index=True)
+    merged_blast_df = pd.concat(trna_dfs, ignore_index=True)
 
-        merged_blast_df = merged_blast_df[merged_blast_df['pident'] >= 100]  # Get perfect matches
-        perfect_matches = merged_blast_df['qseqid'].unique().tolist()
+    merged_blast_df = merged_blast_df[merged_blast_df['pident'] >= 100]  # Get perfect matches
+    perfect_matches = merged_blast_df['qseqid'].unique().tolist()
 
-        v_tRNAs_vs_h_tRNAs_fp = os.path.join(final_results_dir, 'Virus_tRNAs_vs_Host_tRNAs.bln')
-        v_tRNAs_vs_h_tRNAs_df = pd.read_csv(v_tRNAs_vs_h_tRNAs_fp, header=None, index_col=None,
-                                            names=tRNA_headers)
+    v_tRNAs_vs_h_tRNAs_fp = os.path.join(final_results_dir, 'Virus_tRNAs_vs_Host_tRNAs.bln')
+    v_tRNAs_vs_h_tRNAs_df = pd.read_csv(v_tRNAs_vs_h_tRNAs_fp, header=None, index_col=None, names=tRNA_headers,
+                                        delimiter='\t')
 
-        v_tRNAs_vs_h_tRNAs_df = v_tRNAs_vs_h_tRNAs_df[~(v_tRNAs_vs_h_tRNAs_df['qseqid'].isin(perfect_matches) |
-                                                        v_tRNAs_vs_h_tRNAs_df['sseqid'].isin(perfect_matches))]
+    # TODO Figure this out
+    if ',' in v_tRNAs_vs_h_tRNAs_df['bitscore'].iloc[0]:
+        v_tRNAs_vs_h_tRNAs_df['bitscore'] = v_tRNAs_vs_h_tRNAs_df['bitscore'].str.strip(',')
 
-        # This is now the viral tRNAs that AREN'T identified as promiscuous
-        v_tRNAs_vs_h_tRNAs_df.to_csv(v_tRNAs_vs_h_tRNAs_clean_fp, header=False, index=False)
+    v_tRNAs_vs_h_tRNAs_df = v_tRNAs_vs_h_tRNAs_df[~(v_tRNAs_vs_h_tRNAs_df['qseqid'].isin(perfect_matches) |
+                                                    v_tRNAs_vs_h_tRNAs_df['sseqid'].isin(perfect_matches))]
+
+    # This is now the viral tRNAs that AREN'T identified as promiscuous
+    v_tRNAs_vs_h_tRNAs_df.to_csv(v_tRNAs_vs_h_tRNAs_clean_fp, header=False, index=False, sep='\t')
 
 # WIsH
 prediction_dfs = []

@@ -101,11 +101,10 @@ prophage_subset_df.index = pd.MultiIndex.from_arrays(prophage_subset_df[['Host',
 
 # Verified Prophage values
 
-trna_fp = project_dir / 'VIRUSES_tRNAs_vs_host_tRNAs_Promiscuous_removed.bln'
+trna_fp = project_dir / 'Viruses_tRNAs_vs_host_tRNAs_Promiscuous_removed.bln'
 
-# trna_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qcovs', 'qstart', 'qend', 'sstart', 'send',
-trna_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qstart', 'qend', 'sstart', 'send',
-               'evalue', 'bitscore']
+trna_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qcovs', 'qstart', 'qend', 'sstart',
+               'send', 'evalue', 'bitscore']
 
 trna_df = pd.read_csv(trna_fp, header=None, names=trna_header, index_col=None, delimiter='\t')
 

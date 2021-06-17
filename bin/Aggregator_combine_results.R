@@ -89,7 +89,7 @@ tRNA_DT <- data.table(name = character(),
                           score = numeric(),
                           pvalue = numeric())
 
-tRNA_DT <- fread(input = "VIRUSES_tRNAs_vs_host_tRNAs_Promiscuous_removed.bln")
+tRNA_DT <- fread(input = "Viruses_tRNAs_vs_host_tRNAs_Promiscuous_removed.bln")
 colnames(tRNA_DT) <- c("qseqid", "sseqid", "pident", "length", "qlen", 
                            "slen", "qcovs", "qstart", "qend", "sstart",
                            "send", "evalue", "bitscore")
