@@ -969,7 +969,7 @@ if not os.path.exists(v_tRNAs_vs_h_tRNAs_clean_fp):
                                         delimiter='\t')
 
     # TODO Figure this out
-    if not isinstance(merged_blast_df['bitscore'].iloc[0], float):
+    if not isinstance(v_tRNAs_vs_h_tRNAs_df['bitscore'].iloc[0], float):
         if ',' in v_tRNAs_vs_h_tRNAs_df['bitscore'].iloc[0]:
             v_tRNAs_vs_h_tRNAs_df['bitscore'] = v_tRNAs_vs_h_tRNAs_df['bitscore'].str.strip(',')
 
