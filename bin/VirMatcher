@@ -322,6 +322,10 @@ if not os.path.exists(final_results_dir):
         results_dir = os.path.join(domain_dir, 'results')
         check_and_create_dir(results_dir)
 
+        completed = os.path.join(results_dir, 'COMPLETE')
+        if Path(completed).exists():
+            continue
+
         # Get list of host files
         # TODO Currently using *.fasta, but what if users have fna or other?
         host_dir_to_use = archaea_hostdir if domain == 'Archaea' else bacteria_hostdir
@@ -831,6 +835,11 @@ if not os.path.exists(final_results_dir):
 
         print(f'Removing taxonomy directories created for taxon-aware WIsH runs...')
         shutil.rmtree(host_taxonomies_dir)
+
+        # If domain WIsH run completes, but there is an issue later on, everything will be rerun due to rmtree
+        print(f'Generating temp file to prevent repeat runs...')
+        Path(completed).touch()
+
     # Once everything is done, need to integrate everything
 
     os.mkdir(final_results_dir)

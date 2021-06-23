@@ -159,7 +159,6 @@ There's a list of updates forthcoming, and will be worked on at a glacial pace.
  
  * Highlight tool dependencies used
  
- * Moderate revision of VirMatcher itself, as some portions of the python code mirrors the converted bash, which is 
- actually terribly inefficient and an affront to python
- 
  * Detail promiscuous tRNAs used
+ 
+ * Continue adding checkpoints to prevent re-running large sections of the code
