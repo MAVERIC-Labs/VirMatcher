@@ -15,6 +15,7 @@ crispr_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qstart
                  'evalue', 'bitscore']
 
 crispr_df = pd.read_csv(crispr_fp, header=None, names=crispr_header, index_col=None, delimiter='\t')
+crispr_df['bitscore'] = crispr_df['bitscore'].str.replace(',', '')
 
 crispr_df['mismatch'] = crispr_df['qlen'] - crispr_df['length']
 
@@ -27,8 +28,8 @@ crispr_df = crispr_df.drop_duplicates(subset=['qseqid', 'sseqid'], keep='first')
 # Is this all 26 is doing?
 crispr_df['qseqid'] = crispr_df['qseqid'].apply(lambda x: x.split('_Contig_')[0])
 
-crispr2_df = crispr_df[['qseqid', 'sseqid', 'mismatch']]
-crispr2_df['mismatch'] = crispr_df[crispr_df['mismatch'] == 1]
+# crispr2_df = crispr_df[['qseqid', 'sseqid', 'mismatch']]
+# crispr2_df['mismatch'] = crispr_df[crispr_df['mismatch'] == 1]
 
 # Lines 28-43
 crispr_matches_df = crispr_df.groupby(['qseqid', 'sseqid']).size().reset_index().rename(
@@ -61,6 +62,7 @@ prophage_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qsta
                    'evalue', 'bitscore']
 
 prophage_df = pd.read_csv(prophage_fp, header=None, names=prophage_header, index_col=None, delimiter='\t')
+prophage_df['bitscore'] = prophage_df['bitscore'].str.replace(',', '')
 
 prophage_df = prophage_df.drop_duplicates(subset=['qseqid', 'sseqid'], keep='first')  # No order Line 62?
 
@@ -107,6 +109,7 @@ trna_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qcovs', 
                'send', 'evalue', 'bitscore']
 
 trna_df = pd.read_csv(trna_fp, header=None, names=trna_header, index_col=None, delimiter='\t')
+trna_df['bitscore'] = trna_df['bitscore'].str.replace(',', '')
 
 trna_df['qmismatch'] = trna_df['qlen'] - trna_df['length']
 trna_df['smismatch'] = trna_df['slen'] - trna_df['length']
