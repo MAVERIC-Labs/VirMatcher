@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 import pandas as pd
 from pandas.errors import ParserError
+import numpy as np
 
 pd.set_option('display.max_rows', 100)
 pd.set_option('display.max_columns', 10)
@@ -109,7 +110,11 @@ trna_header = ['qseqid', 'sseqid', 'pident', 'length', 'qlen', 'slen', 'qcovs', 
                'send', 'evalue', 'bitscore']
 
 trna_df = pd.read_csv(trna_fp, header=None, names=trna_header, index_col=None, delimiter='\t')
-trna_df['bitscore'] = trna_df['bitscore'].str.replace(',', '')
+try:
+    if trna_df['bitscore'].dtype != np.number:
+        trna_df['bitscore'] = trna_df['bitscore'].str.replace(',', '')
+except AttributeError:
+    pass
 
 trna_df['qmismatch'] = trna_df['qlen'] - trna_df['length']
 trna_df['smismatch'] = trna_df['slen'] - trna_df['length']
