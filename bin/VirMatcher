@@ -223,6 +223,8 @@ db_root_decoys = pkg_resources.resource_filename('data', 'decoy_viruses/')
 
 output_dir = check_and_create_dir(os.path.abspath(args.output_dir))
 
+domains = {'Archaea', 'Bacteria'}  # Set this now
+
 if args.preparer:
 
     print('Parsing GTDB-Tk output...')
@@ -249,15 +251,31 @@ if args.preparer:
 
     gtdbtk_dataframe = process_gtdbtk_outputs(gtdb_tk_dir)
 
-    archaea_hostdir, archaea_taxon, bacteria_hostdir, bacteria_taxon = process_gtdbtk(gtdb_tk_in_dir, output_dir, gtdbtk_dataframe)
+    archaea_hostdir, archaea_taxon, bacteria_hostdir, bacteria_taxon = process_gtdbtk(gtdb_tk_in_dir,
+                                                                                      output_dir,
+                                                                                      gtdbtk_dataframe)
+
+    if not os.path.exists(archaea_taxon):
+        domains = domains - {'Archaea'}
+
+    if not os.path.exists(bacteria_taxon):
+        domains = domains - {'Bacteria'}
+
 
 else:
 
-    bacteria_taxon = os.path.abspath(args.bacteria_taxonomy_fp)
-    archaea_taxon = os.path.abspath(args.archaea_taxonomy_fp)
+    try:
+        bacteria_taxon = os.path.abspath(args.bacteria_taxonomy_fp)
+        bacteria_hostdir = os.path.abspath(args.bacteria_host_dir)
 
-    bacteria_hostdir = os.path.abspath(args.bacteria_host_dir)
-    archaea_hostdir = os.path.abspath(args.archaea_host_dir)
+    except TypeError:  # NoneType
+        domains = domains - {'Bacteria'}
+
+    try:
+        archaea_taxon = os.path.abspath(args.archaea_taxonomy_fp)
+        archaea_hostdir = os.path.abspath(args.archaea_host_dir)
+    except TypeError:  # NoneType
+        domains = domains - {'Archaea'}
 
 try:
     decoy_virus_taxonomy_fp = os.path.abspath(args.decoy_virus_taxonomy_fp)
@@ -307,9 +325,6 @@ SeqIO.write(records_to_write, viruses_fp, 'fasta')  # wrap=None
 
 all_host_mapping_dfs = []
 
-# Way too many directories...
-domains = ['Archaea', 'Bacteria']
-
 final_results_dir = os.path.join(output_dir, 'results')
 # Putting this here, because if EVERYTHING has been run, don't want to re-run it again
 if not os.path.exists(final_results_dir):
@@ -331,7 +346,13 @@ if not os.path.exists(final_results_dir):
 
         # Get list of host files
         # TODO Currently using *.fasta, but what if users have fna or other?
-        host_dir_to_use = archaea_hostdir if domain == 'Archaea' else bacteria_hostdir
+        if domain == 'Archaea':
+            host_dir_to_use = archaea_hostdir
+            taxonomy_fp = archaea_taxon
+        else:
+            host_dir_to_use = bacteria_hostdir
+            taxonomy_fp = bacteria_taxon
+
         host_fps = glob(os.path.join(host_dir_to_use, '*.fasta'), recursive=False)
         host_fps_num = len(host_fps)
 
@@ -389,7 +410,6 @@ if not os.path.exists(final_results_dir):
         host_mapping_df = pd.DataFrame().from_dict(contig_mapping_ids, orient='index')
 
         # Now need to read in host taxonomy to build host genus map
-        taxonomy_fp = archaea_taxon if domain == 'Archaea' else bacteria_taxon
         taxonomy_df = pd.read_csv(taxonomy_fp, delimiter='\t', index_col=0, header=None,
                                   names=['host_id', 'taxa'])
 
@@ -852,7 +872,13 @@ else:
 
     for domain in domains:
 
-        host_dir_to_use = archaea_hostdir if domain == 'Archaea' else bacteria_hostdir
+        if domain == 'Archaea':
+            host_dir_to_use = archaea_hostdir
+            taxonomy_fp = archaea_taxon
+        else:
+            host_dir_to_use = bacteria_hostdir
+            taxonomy_fp = bacteria_taxon
+
         host_fps = glob(os.path.join(host_dir_to_use, '*.fasta'), recursive=False)
 
         contig_mapping_ids = {}  # For ALL
@@ -890,7 +916,7 @@ else:
         host_mapping_df = pd.DataFrame().from_dict(contig_mapping_ids, orient='index')
 
         # Now need to read in host taxonomy to build host genus map
-        taxonomy_fp = archaea_taxon if domain == 'Archaea' else bacteria_taxon
+        # taxonomy_fp = archaea_taxon if domain == 'Archaea' else bacteria_taxon
         taxonomy_df = pd.read_csv(taxonomy_fp, delimiter='\t', index_col=0, header=None,
                                   names=['host_id', 'taxa'])
 
@@ -917,6 +943,11 @@ for analysis_type in analysis_types:
         main_prediction_dir = os.path.join(domain_dir, 'results')
         blast_fp = os.path.join(main_prediction_dir, f'{analysis_type}.{domain}.bln')
 
+        if not os.path.exists(blast_fp):  # Non-existent
+            continue
+        if os.stat(blast_fp).st_size == 0:  # Empty
+            continue
+
         if 'tRNAs' in analysis_type:
             blast_df = pd.read_csv(blast_fp, header=None, index_col=None, names=tRNA_headers)
         else:
@@ -926,6 +957,9 @@ for analysis_type in analysis_types:
         blast_df['qseqid'] = blast_df['qseqid'].str.replace('Host_', f'{replace}_Host_')
 
         blast_dfs.append(blast_df)
+
+    if not blast_dfs:
+        continue
 
     merged_blast_df = pd.concat(blast_dfs, ignore_index=True)
 
