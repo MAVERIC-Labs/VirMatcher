@@ -129,7 +129,7 @@ def process_gtdbtk_outputs(gtdbtk_dir: Path):
     for gtdbtk_fp in gtdbtk_fps:
         domain = gtdbtk_fp.name.split(".")[1]
         if not gtdbtk_fp.is_file():
-            print(f'GTDB-Tk {domain} not found. This may be fine.')
+            print(f'GTDB-Tk {domain} not found. This may be fine if there is only one domain identified.')
         else:
             # Just need the taxonomy
             gtdbtk_df = pd.read_csv(gtdbtk_fp, header=0, index_col=False, sep='\t', encoding='utf-8')
@@ -138,10 +138,10 @@ def process_gtdbtk_outputs(gtdbtk_dir: Path):
 
             gtdbtk_dfs.append(gtdbtk_df)
 
-    if len(gtdbtk_dfs) > 1:  # It can't be anything other than 0-2
-        gtdbtk_df = pd.concat(gtdbtk_dfs, ignore_index=True)
-    else:
-        gtdbtk_df = gtdbtk_dfs,
+    if not gtdbtk_dfs:  # It can't be anything other than 0-2
+        print('ERROR: No genomes were identified by GTDB-Tk (parsed by VirMatcher) as having taxonomy.')
+        exit(1)
+    gtdbtk_df = pd.concat(gtdbtk_dfs, ignore_index=True)
 
     return gtdbtk_df
 
@@ -170,7 +170,7 @@ def process_gtdbtk(host_dir: Path, results_folder, taxon_df: pd.DataFrame()):
     if not arc_dir.is_dir():
         os.mkdir(arc_dir)
 
-    for i, taxonomy_s in taxon_df.iterrows():
+    for iloc, taxonomy_s in taxon_df.iterrows():
 
         domain = taxonomy_s['domain']
         genome = taxonomy_s['user_genome']
