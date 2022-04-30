@@ -356,7 +356,7 @@ if not os.path.exists(final_results_dir):
         host_fps = glob(os.path.join(host_dir_to_use, '*.fasta'), recursive=False)
         host_fps_num = len(host_fps)
 
-        print(f'Identified {host_fps_num} host files')
+        print(f'Identified {host_fps_num} host files for {domain}')
 
         hosts_dir = os.path.join(main_prediction_dir, 'Host_files')
         if not os.path.exists(hosts_dir):
@@ -507,10 +507,13 @@ if not os.path.exists(final_results_dir):
         host_spacers = os.path.join(hosts_dir, 'Hosts_spacers.fa')  # Created by minced
         spacer_blast_out_fp = os.path.join(results_dir, f'CRISPR_Host_spacers_vs_Viruses.{domain}.bln')
         if not os.path.exists(spacer_blast_out_fp):
-            spacer_blast_cmd = ['blastn', '-query', host_spacers, '-db', virus_db_fp, '-out', spacer_blast_out_fp,
-                                '-outfmt', blast_outfmt,
-                                '-num_threads', cpu_count]
-            execute(spacer_blast_cmd)
+
+            # If there are no host spacers identified, then no need to compare...
+            if os.path.exists(host_spacers) and os.stat(host_spacers).st_size > 0:  #
+                spacer_blast_cmd = ['blastn', '-query', host_spacers, '-db', virus_db_fp, '-out', spacer_blast_out_fp,
+                                    '-outfmt', blast_outfmt,
+                                    '-num_threads', cpu_count]
+                execute(spacer_blast_cmd)
 
         # Reformat virus, split into 5K batches, run each batch, then run tRNA-Scan on each batch
         group_viruses_dir = os.path.join(virus_dir, 'Viruses_split')
@@ -880,6 +883,9 @@ else:
             taxonomy_fp = bacteria_taxon
 
         host_fps = glob(os.path.join(host_dir_to_use, '*.fasta'), recursive=False)
+        host_fps_num = len(host_fps)
+
+        print(f'Identified {host_fps_num} host files for {domain}')
 
         contig_mapping_ids = {}  # For ALL
 
@@ -1010,20 +1016,23 @@ if not os.path.exists(v_tRNAs_vs_h_tRNAs_clean_fp):
     merged_blast_df = merged_blast_df[merged_blast_df['pident'] >= 100]  # Get perfect matches
     perfect_matches = merged_blast_df['qseqid'].unique().tolist()
 
+    # If there arent perfect matches, this becomes empty!
     v_tRNAs_vs_h_tRNAs_fp = os.path.join(final_results_dir, 'Virus_tRNAs_vs_Host_tRNAs.bln')
-    v_tRNAs_vs_h_tRNAs_df = pd.read_csv(v_tRNAs_vs_h_tRNAs_fp, header=None, index_col=None, names=tRNA_headers,
-                                        delimiter='\t')
 
-    # TODO Figure this out...
-    if not isinstance(v_tRNAs_vs_h_tRNAs_df['bitscore'].iloc[0], float):
-        if ',' in v_tRNAs_vs_h_tRNAs_df['bitscore'].iloc[0]:
-            v_tRNAs_vs_h_tRNAs_df['bitscore'] = v_tRNAs_vs_h_tRNAs_df['bitscore'].str.strip(',')
+    if os.path.exists(v_tRNAs_vs_h_tRNAs_fp):
+        v_tRNAs_vs_h_tRNAs_df = pd.read_csv(v_tRNAs_vs_h_tRNAs_fp, header=None, index_col=None, names=tRNA_headers,
+                                            delimiter='\t')
 
-    v_tRNAs_vs_h_tRNAs_df = v_tRNAs_vs_h_tRNAs_df[~(v_tRNAs_vs_h_tRNAs_df['qseqid'].isin(perfect_matches) |
-                                                    v_tRNAs_vs_h_tRNAs_df['sseqid'].isin(perfect_matches))]
+        # TODO Figure this out...
+        if not isinstance(v_tRNAs_vs_h_tRNAs_df['bitscore'].iloc[0], float):
+            if ',' in v_tRNAs_vs_h_tRNAs_df['bitscore'].iloc[0]:
+                v_tRNAs_vs_h_tRNAs_df['bitscore'] = v_tRNAs_vs_h_tRNAs_df['bitscore'].str.strip(',')
 
-    # This is now the viral tRNAs that AREN'T identified as promiscuous
-    v_tRNAs_vs_h_tRNAs_df.to_csv(v_tRNAs_vs_h_tRNAs_clean_fp, header=False, index=False, sep='\t')
+        v_tRNAs_vs_h_tRNAs_df = v_tRNAs_vs_h_tRNAs_df[~(v_tRNAs_vs_h_tRNAs_df['qseqid'].isin(perfect_matches) |
+                                                        v_tRNAs_vs_h_tRNAs_df['sseqid'].isin(perfect_matches))]
+
+        # This is now the viral tRNAs that AREN'T identified as promiscuous
+        v_tRNAs_vs_h_tRNAs_df.to_csv(v_tRNAs_vs_h_tRNAs_clean_fp, header=False, index=False, sep='\t')
 
 # WIsH
 prediction_dfs = []
