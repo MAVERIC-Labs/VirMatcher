@@ -545,7 +545,7 @@ if not final_results_dir.exists():
         # Run BLAST
         blast_outfmt = '6 qseqid sseqid pident length qlen slen qstart qend sstart send evalue bitscore'
         host_blast_out_fp = results_dir / f'Prophageblast_Viruses_vs_Hosts.{domain}.bln'
-        if not host_blast_out_fp.exist():
+        if not host_blast_out_fp.exists():
             host_blast_cmd = ['blastn', '-task', 'megablast', '-query', viruses_fp, '-db', host_db_fp, '-out',
                               host_blast_out_fp, '-outfmt', blast_outfmt,
                               '-num_threads', cpu_count]
