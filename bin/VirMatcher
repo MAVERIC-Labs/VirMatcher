@@ -17,60 +17,9 @@ from tqdm import tqdm
 from pathlib import Path
 import logging
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s: %(levelname)s - %(message)s')
-
 pd.set_option('display.max_rows', 100)
 pd.set_option('display.max_columns', 10)
 pd.set_option('display.width', 1000)
-
-parser = argparse.ArgumentParser(description="VirMatcher")
-
-options = parser.add_argument_group('Input and Outputs')
-
-options.add_argument('-v', '--virus-fp', dest='virus_fp', metavar='FILEPATH', type=Path,
-                     help="Path to FASTA-formatted, nucleotide sequence file of viruses.")
-
-options.add_argument('--archaea-host-dir', dest='archaea_host_dir', metavar='DIRPATH', type=Path,
-                     help="Directory path to potential archaeal hosts. Each potential host must be in its own "
-                          "FASTA-formatted nucleotide sequence file.")
-
-options.add_argument('--archaea-taxonomy', dest='archaea_taxonomy_fp', metavar='FILEPATH', type=Path,
-                     help="Path to tab-delimited archaeal host taxonomy mapping file.")
-
-options.add_argument('--bacteria-host-dir', dest='bacteria_host_dir', metavar='DIRPATH', type=Path,
-                     help="Directory path to potential bacterial hosts. Each potential host must be in its own "
-                          "FASTA-formatted nucleotide sequence file.")
-
-options.add_argument('--bacteria-taxonomy', dest='bacteria_taxonomy_fp', metavar='FILEPATH', type=Path,
-                     help="Path to tab-delimited bacterial host taxonomy mapping file.")
-
-options.add_argument('--decoy-virus-dir', dest='decoy_virus_dir', metavar='DIRPATH', type=Path,
-                     help="Directory path to decoy viruses.")
-
-options.add_argument('--decoy-virus-taxonomy', dest='decoy_virus_taxonomy_fp', metavar='FILEPATH', type=Path,
-                     help="Path to tab-delimited decoy virus host taxonomy mapping file.")
-
-options.add_argument('-o', '--output-dir', dest='output_dir', metavar='DIRPATH', type=Path,
-                     help="Output filepath of extracted regions in FASTA-format.")
-
-others = parser.add_argument_group('Additional Options')
-
-others.add_argument('--preparer', dest='preparer', action='store_true',
-                    help="Enable parsing GTDB-Tk taxonomy automatically, allowing the user to avoid needing to "
-                         "manually build the files/folders and taxonomy files. EXPERIMENTAL!")
-
-options.add_argument('--gtdbtk-out-dir', dest='gtdb_tk_dir', metavar='DIRPATH', type=Path,
-                     help="Directory to GTDB-TK output directory. ONLY ENABLED IF --preparer")
-
-options.add_argument('--gtdbtk-in-dir', dest='gtdb_tk_in_dir', metavar='DIRPATH', type=Path,
-                     help="Directory to GTDB-TK input directory. ONLY ENABLED IF --preparer")
-
-others.add_argument('-t', '--threads', dest='cpu_count', default=psutil.cpu_count(logical=False))
-
-others.add_argument('-p', '--python-aggregator', dest='python_aggregator', action='store_true',
-                    help="Enable the use of the python version of the R script aggregator. EXPERIMENTAL!!!")
-
-args = parser.parse_args()
 
 
 # TODO make BLASTDB function
@@ -239,6 +188,75 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
 
     return arc_dir, arc_taxonomy_fp, bac_dir, bac_taxonomy_fp
 
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="VirMatcher")
+
+    options = parser.add_argument_group('Input and Outputs')
+
+    options.add_argument('-v', '--virus-fp', dest='virus_fp', metavar='FILEPATH', type=Path,
+                         help="Path to FASTA-formatted, nucleotide sequence file of viruses.")
+
+    options.add_argument('--archaea-host-dir', dest='archaea_host_dir', metavar='DIRPATH', type=Path,
+                         help="Directory path to potential archaeal hosts. Each potential host must be in its own "
+                              "FASTA-formatted nucleotide sequence file.")
+
+    options.add_argument('--archaea-taxonomy', dest='archaea_taxonomy_fp', metavar='FILEPATH', type=Path,
+                         help="Path to tab-delimited archaeal host taxonomy mapping file.")
+
+    options.add_argument('--bacteria-host-dir', dest='bacteria_host_dir', metavar='DIRPATH', type=Path,
+                         help="Directory path to potential bacterial hosts. Each potential host must be in its own "
+                              "FASTA-formatted nucleotide sequence file.")
+
+    options.add_argument('--bacteria-taxonomy', dest='bacteria_taxonomy_fp', metavar='FILEPATH', type=Path,
+                         help="Path to tab-delimited bacterial host taxonomy mapping file.")
+
+    options.add_argument('--decoy-virus-dir', dest='decoy_virus_dir', metavar='DIRPATH', type=Path,
+                         help="Directory path to decoy viruses.")
+
+    options.add_argument('--decoy-virus-taxonomy', dest='decoy_virus_taxonomy_fp', metavar='FILEPATH', type=Path,
+                         help="Path to tab-delimited decoy virus host taxonomy mapping file.")
+
+    options.add_argument('-o', '--output-dir', dest='output_dir', metavar='DIRPATH', type=Path,
+                         help="Output filepath of extracted regions in FASTA-format.")
+
+    others = parser.add_argument_group('Additional Options')
+
+    others.add_argument('--preparer', dest='preparer', action='store_true',
+                        help="Enable parsing GTDB-Tk taxonomy automatically, allowing the user to avoid needing to "
+                             "manually build the files/folders and taxonomy files. EXPERIMENTAL!")
+
+    options.add_argument('--gtdbtk-out-dir', dest='gtdb_tk_dir', metavar='DIRPATH', type=Path,
+                         help="Directory to GTDB-TK output directory. ONLY ENABLED IF --preparer")
+
+    options.add_argument('--gtdbtk-in-dir', dest='gtdb_tk_in_dir', metavar='DIRPATH', type=Path,
+                         help="Directory to GTDB-TK input directory. ONLY ENABLED IF --preparer")
+
+    others.add_argument('-t', '--threads', dest='cpu_count', default=psutil.cpu_count(logical=False))
+
+    others.add_argument('-p', '--python-aggregator', dest='python_aggregator', action='store_true',
+                        help="Enable the use of the python version of the R script aggregator. EXPERIMENTAL!!!")
+
+    others.add_argument('-v', '--verbosity', action='count', dest='verbosity', default=2,
+                        help="Increase verbosity level (-v for WARNING, -vv for INFO, -vvv for DEBUG).")
+
+    args = parser.parse_args()
+
+
+    # Set up basic logger
+    def setup_logger(verbosity: int) -> logging.Logger:
+        levels = [logging.ERROR, logging.WARNING, logging.INFO, logging.DEBUG]
+        level = levels[min(len(levels) - 1, verbosity)]
+        logging.basicConfig(
+            level=level,
+            format="%(name)s: %(levelname)s: %(asctime)s - %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        )
+        return logging.getLogger("VirMatcher")
+
+
+    # Set up logger
+    logger = setup_logger(args.verbosity)
 
 cpu_count = str(psutil.cpu_count(logical=True))  # str for subprocess typeerror
 logging.info(f'There are {cpu_count} CPUs identified. If this is incorrect, you should set them with --threads.')
