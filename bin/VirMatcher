@@ -254,7 +254,7 @@ if __name__ == "__main__":
         level = levels[min(len(levels) - 1, verbosity)]
         logging.basicConfig(
             level=level,
-            format="%(name)s: %(levelname)s: %(asctime)s - %(message)s",
+            format="%(asctime)s: %(name)s (%(levelname)s) - %(message)s",
             datefmt="%Y-%m-%d %H:%M:%S",
         )
         return logging.getLogger("VirMatcher")
