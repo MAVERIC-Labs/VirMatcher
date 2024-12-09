@@ -345,7 +345,7 @@ check_and_create_dir(viruses_dir)
 
 # Original code copied user viruses to temp, removed sequence dups, reformatted to fastawrap=80
 # Created a map between "Virus_0000x" and sequence IDs, reversed the mapping, then renamed the viruses to a new file
-viruses_fp = virus_dir, 'Viruses.fna'
+viruses_fp = virus_dir / 'Viruses.fna'
 
 sequence_ids = {}
 records_to_write = []
