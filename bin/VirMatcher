@@ -14,7 +14,7 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import SeqFeature, FeatureLocation
 from tqdm import tqdm
-from pathlib import Path
+from pathlib import Path, PurePath
 import logging
 
 pd.set_option('display.max_rows', 100)
