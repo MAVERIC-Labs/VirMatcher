@@ -71,8 +71,13 @@ def check_and_create_dir(dir_path: Path):
         if dir_path.exists():
             # Warn if the path is a file instead of a directory
             if dir_path.is_file():
-                logger.warning(f'Path exists but is a file: {dir_path}.')
+                logger.warning(f'Path exists but is a file: {dir_path}')
                 return None
+            elif dir_path.is_dir():
+                logger.warning(f'Directory exists, re-using: {dir_path}')
+            else:
+                logger.error(f'Unable to create directory: {dir_path}')
+
         else:
             # Create the directory (including parents if needed)
             dir_path.mkdir(parents=True, exist_ok=True)
@@ -138,8 +143,8 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
 
     # TODO Handling instances where there are no archaeal or bacterial genomes identified
 
-    bac_dir = Path(results_folder) / 'bacterial_hosts'
-    arc_dir = Path(results_folder) / 'archaeal_hosts'
+    bac_dir = results_folder / 'bacterial_hosts'
+    arc_dir = results_folder / 'archaeal_hosts'
     check_and_create_dir(bac_dir)
     check_and_create_dir(arc_dir)
 
@@ -194,7 +199,7 @@ if __name__ == "__main__":
 
     options = parser.add_argument_group('Input and Outputs')
 
-    options.add_argument('-v', '--virus-fp', dest='virus_fp', metavar='FILEPATH', type=Path,
+    options.add_argument('--virus-fp', dest='virus_fp', metavar='FILEPATH', type=Path,
                          help="Path to FASTA-formatted, nucleotide sequence file of viruses.")
 
     options.add_argument('--archaea-host-dir', dest='archaea_host_dir', metavar='DIRPATH', type=Path,
@@ -264,7 +269,8 @@ logging.info(f'There are {cpu_count} CPUs identified. If this is incorrect, you 
 db_root_trna = Path(pkg_resources.resource_filename('data', 'tRNAs/'))
 db_root_decoys = Path(pkg_resources.resource_filename('data', 'decoy_viruses/'))
 
-output_dir = check_and_create_dir(os.path.abspath(args.output_dir))
+output_dir = check_and_create_dir(args.output_dir)
+logger.info(f'Created VirMatcher output directory: {output_dir}')
 
 domains = {'Archaea', 'Bacteria'}  # Set this now
 
@@ -285,7 +291,7 @@ if args.preparer:
     gtdb_tk_in_dir = args.gtdb_tk_in_dir
 
     if not gtdb_tk_in_dir.exists():
-        logger.erro('This directory does not exist. Please provide a directory path to GTDB-Tk.')
+        logger.error('This directory does not exist. Please provide a directory path to GTDB-Tk.')
         exit(1)
 
     if not gtdb_tk_in_dir.is_dir():
