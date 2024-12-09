@@ -263,6 +263,24 @@ if __name__ == "__main__":
     # Set up logger
     logger = setup_logger(args.verbosity)
 
+logger.info(f'The following parameters were specified:\n'
+            f'Paths\n'
+            f'\tVirus nucleotide file: {args.virus_fp}\n'
+            f'\tArchaea host directory: {args.archaea_host_dir}\n'
+            f'\tArchaea taxonomy file: {args.archaea_taxonomy_fp}\n'
+            f'\tBacteria host directory: {args.bacteria_host_dir}\n'
+            f'\tBacteria taxonomy file: {args.bacteria_taxonomy_fp}\n'
+            f'\tDecoy virus directory: {args.decoy_virus_dir}\n'
+            f'\tDecoy virux taxonomy file: {args.decoy_virus_taxonomy_fp}\n'
+            f'\tOutput directory: {args.output_dir}\n'
+            f'\tGTDB-TK output directory: {args.gtdb_tk_dir}\n'
+            f'\tGTDB-TK input directory: {args.gtdb_tk_in_dir}\n'
+            f'Options:\n'
+            f'\tThreads identified: {args.cpu_count}\n'
+            f'\tPreparer enabled: {args.preparer}\n'
+            f'\tEnable python aggregator: {args.python_aggregator}\n'
+            )
+
 cpu_count = str(psutil.cpu_count(logical=True))  # str for subprocess typeerror
 logging.info(f'There are {cpu_count} CPUs identified. If this is incorrect, you should set them with --threads.')
 
@@ -281,7 +299,7 @@ if args.preparer:
     gtdb_tk_dir = args.gtdb_tk_dir
 
     if not gtdb_tk_dir.exists():
-        logger.error('This directory does not exist. Please provide a directory path to GTDB-Tk.')
+        logger.error(f'The directory ({gtdb_tk_dir}) does not exist. Please provide a directory path to GTDB-Tk.')
         exit(1)
 
     if not gtdb_tk_dir.is_dir():
@@ -291,7 +309,7 @@ if args.preparer:
     gtdb_tk_in_dir = args.gtdb_tk_in_dir
 
     if not gtdb_tk_in_dir.exists():
-        logger.error('This directory does not exist. Please provide a directory path to GTDB-Tk.')
+        logger.error(f'The directory ({gtdb_tk_in_dir}) does not exist. Please provide a directory path to GTDB-Tk.')
         exit(1)
 
     if not gtdb_tk_in_dir.is_dir():
