@@ -33,6 +33,7 @@ def execute(command: list, silent=False):
     :return: Response from command
     """
     logger.info(f'Running command: {command}')
+    command = [str(c) if isinstance(c, PurePath) else c for c in command]
 
     try:
         if silent:
@@ -552,7 +553,7 @@ if not final_results_dir.exists():
             execute(host_blast_cmd)
 
         # Run CRISPR
-        minced_out_fp = hosts_dir / hosts_fp.stem + '.crisprs'
+        minced_out_fp = hosts_dir / (hosts_fp.stem + '.crisprs')
         if not minced_out_fp.exists():
             minced_cmd = ['minced', '-spacers', '-minNR', '2', hosts_fp, minced_out_fp]
             execute(minced_cmd)
