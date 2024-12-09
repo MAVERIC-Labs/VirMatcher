@@ -282,7 +282,7 @@ logger.info(f'The following parameters were specified:\n'
             f'\tEnable python aggregator: {args.python_aggregator}\n'
             )
 
-cpu_count = str(psutil.cpu_count(logical=True))  # str for subprocess typeerror
+cpu_count = psutil.cpu_count(logical=True)  # str for subprocess typeerror
 logging.info(f'There are {cpu_count} CPUs identified. If this is incorrect, you should set them with --threads.')
 
 db_root_trna = Path(pkg_resources.resource_filename('data', 'tRNAs/'))
