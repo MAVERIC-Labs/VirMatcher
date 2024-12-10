@@ -298,7 +298,7 @@ with resources.path('data', 'tRNAs') as tRNAs_path:
     db_root_trna = Path(tRNAs_path)
 
 with resources.path('data', 'decoy_viruses') as decoy_viruses_path:
-    db_root_decoys = Path(tRNAs_path)
+    db_root_decoys = Path(decoy_viruses_path)
 
 output_dir = check_and_create_dir(args.output_dir)
 logger.info(f'Created VirMatcher output directory: {output_dir}')
@@ -626,7 +626,6 @@ if not final_results_dir.exists():
                     trna_scan_cmd = ['tRNAscan-SE', f'-{mode}', '-f', trna_scan_fp, grouped_viruses_fp]
 
                     trna_virus_pool.apply_async(execute, args=(trna_scan_cmd,))
-                    # execute(trna_scan_cmd)
 
                 grouped_viruses_trnascan_fps.append(trna_scan_fp)
 
