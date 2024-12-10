@@ -15,7 +15,7 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import SeqFeature, FeatureLocation
 from tqdm import tqdm
-from pathlib import Path, PurePath
+from pathlib import Path, PurePath, PosixPath
 import logging
 
 pkg_version = version("VirMatcher")
@@ -36,7 +36,7 @@ def execute(command: list, silent=False):
     :return: Response from command
     """
     logger.info(f'Running command: {command}')
-    command = [str(c) if isinstance(c, PurePath) else c for c in command]
+    command = [str(c) if not isinstance(c, (str, Path)) else c for c in command]
 
     try:
         if silent:
