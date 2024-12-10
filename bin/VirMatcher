@@ -8,7 +8,8 @@ import shutil
 import subprocess
 from glob import glob
 import pandas as pd
-import pkg_resources
+import importlib.resources as resources
+from importlib.metadata import version
 import psutil
 from Bio import SeqIO
 from Bio.Seq import Seq
@@ -16,6 +17,8 @@ from Bio.SeqFeature import SeqFeature, FeatureLocation
 from tqdm import tqdm
 from pathlib import Path, PurePath
 import logging
+
+pkg_version = version("VirMatcher")
 
 pd.set_option('display.max_rows', 100)
 pd.set_option('display.max_columns', 10)
@@ -246,7 +249,13 @@ if __name__ == "__main__":
     others.add_argument('-v', '--verbosity', action='count', dest='verbosity', default=2,
                         help="Increase verbosity level (-v for WARNING, -vv for INFO, -vvv for DEBUG).")
 
+    others.add_argument('--version', action='version', version=f'%(prog)s {pkg_version}')
+
     args = parser.parse_args()
+
+    if not any(vars(args).values()):
+        print(f"{parser.prog} version: {pkg_version}")
+        exit(0)
 
 
     # Set up basic logger
@@ -285,8 +294,11 @@ logger.info(f'The following parameters were specified:\n'
 cpu_count = psutil.cpu_count(logical=True)  # str for subprocess typeerror
 logging.info(f'There are {cpu_count} CPUs identified. If this is incorrect, you should set them with --threads.')
 
-db_root_trna = Path(pkg_resources.resource_filename('data', 'tRNAs/'))
-db_root_decoys = Path(pkg_resources.resource_filename('data', 'decoy_viruses/'))
+with resources.path('data', 'tRNAs') as tRNAs_path:
+    db_root_trna = Path(tRNAs_path)
+
+with resources.path('data', 'decoy_viruses') as decoy_viruses_path:
+    db_root_decoys = Path(tRNAs_path)
 
 output_dir = check_and_create_dir(args.output_dir)
 logger.info(f'Created VirMatcher output directory: {output_dir}')
@@ -608,7 +620,7 @@ if not final_results_dir.exists():
 
             grouped_viruses_trnascan_fps = []
             for grouped_viruses_fp in grouped_viruses_fps:
-                trna_scan_fp = f"{grouped_viruses_fp.rsplit('.', 1)[0]}.trnascan"
+                trna_scan_fp = group_viruses_dir / (grouped_viruses_fp.stem + '.trnascan')
 
                 if not trna_scan_fp.exists():
                     trna_scan_cmd = ['tRNAscan-SE', f'-{mode}', '-f', trna_scan_fp, grouped_viruses_fp]
@@ -650,6 +662,7 @@ if not final_results_dir.exists():
 
                 for i, group_record in enumerate(grouped_records):
                     grouped_record_fp = group_viruses_dir / f'Hosts_{i}.fasta'
+                    # TODO Was this intentional?
 
                     SeqIO.write(group_record, grouped_record_fp, 'fasta')
 
@@ -660,11 +673,10 @@ if not final_results_dir.exists():
 
             grouped_hosts_trnascan_fps = []
             for grouped_hosts_fp in grouped_hosts_fps:
-                trna_scan_fp = f"{grouped_hosts_fp.rsplit('.', 1)[0]}.trnascan"
+                trna_scan_fp = group_viruses_dir / (grouped_hosts_fp.stem + '.trnascan')
 
                 if not trna_scan_fp.exists():
                     trna_scan_cmd = ['tRNAscan-SE', f'-{mode}', '-f', trna_scan_fp, grouped_hosts_fp]
-                    # execute(trna_scan_cmd)
                     trna_host_pool.apply_async(execute, args=(trna_scan_cmd,))
 
                 grouped_hosts_trnascan_fps.append(trna_scan_fp)
