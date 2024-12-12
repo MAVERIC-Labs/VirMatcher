@@ -258,11 +258,11 @@ if __name__ == "__main__":
     legacy = parser.add_argument_group('Legacy Options')
 
     legacy.add_argument('--decoy-virus-dir', dest='decoy_virus_dir', metavar='DIRPATH', type=Path,
-                        default=db_root_decoys / 'Decoy_viral_genomes.tar.gz',
+                        default=(db_root_decoys / 'Decoy_viral_genomes.tar.gz').name,
                         help="Directory path to decoy viruses.")
 
     legacy.add_argument('--decoy-virus-taxonomy', dest='decoy_virus_taxonomy_fp', metavar='FILEPATH', type=Path,
-                        default=db_root_decoys / 'Decoy_viruses_host_tax.tsv',
+                        default=(db_root_decoys / 'Decoy_viruses_host_tax.tsv').name,
                         help="Path to tab-delimited decoy virus host taxonomy mapping file.")
 
     legacy.add_argument('--archaea-host-dir', dest='archaea_host_dir', metavar='DIRPATH', type=Path,
@@ -307,6 +307,9 @@ if __name__ == "__main__":
     if not args.decoy_virus_taxonomy_fp.exists() or not args.decoy_virus_taxonomy_fp.exists():
         logger.warning(f'User supplied file ({args.decoy_virus_taxonomy_fp}) or directory {args.decoy_virus_dir} does '
                        f'not exist, will use built-in.')
+        use_decoy = True
+    # Also trigger if default is used
+    elif args.decoy_virus_taxonomy_fp.parent == db_root_decoys:
         use_decoy = True
 
     logger.info(f'The following parameters were specified:\n'
