@@ -27,6 +27,8 @@ pd.set_option('display.width', 1000)
 
 # TODO make BLASTDB function
 # TODO run BLAST function
+with resources.path('data', 'decoy_viruses') as decoy_viruses_path:
+    db_root_decoys = Path(decoy_viruses_path)
 
 
 def execute(command: list, silent=False):
@@ -150,7 +152,7 @@ def process_gtdbtk_outputs(gtdbtk_dir: Path):
     return gtdbtk_df
 
 
-def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame()):
+def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(), clean_hosts: bool):
     """
     Convert the GTDB-Tk pd.DataFrame() and host files into the appropriate archaea/bacteria folder with taxonomy
     suitably formatted for VirMatcher
@@ -212,8 +214,9 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
         bac_df = pd.DataFrame().from_dict(bac_data, orient='index')
         bac_df.to_csv(bac_taxonomy_fp, sep='\t', index=False, header=False)
 
-    logger.info(f'Removing previous host file(s) to limit disk space usage.')
-    shutil.rmtree(host_dir)
+    if clean_hosts:
+        logger.info(f'Removing previous host file(s) to limit disk space usage.')
+        shutil.rmtree(host_dir)
 
     return arc_dir, arc_taxonomy_fp, bac_dir, bac_taxonomy_fp
 
@@ -239,6 +242,9 @@ if __name__ == "__main__":
 
     options = parser.add_argument_group('Additional Options')
 
+    options.add_argument('--keep-hosts', dest='keep_hosts', action='store_true', default=False,
+                         help="Keep host file(s) in archaea/bacteria folder.")
+
     options.add_argument('-t', '--threads', dest='cpu_count', default=psutil.cpu_count(logical=False))
 
     options.add_argument('-p', '--python-aggregator', dest='python_aggregator', action='store_true',
@@ -252,9 +258,11 @@ if __name__ == "__main__":
     legacy = parser.add_argument_group('Legacy Options')
 
     legacy.add_argument('--decoy-virus-dir', dest='decoy_virus_dir', metavar='DIRPATH', type=Path,
+                        default=db_root_decoys / 'Decoy_viral_genomes.tar.gz',
                         help="Directory path to decoy viruses.")
 
     legacy.add_argument('--decoy-virus-taxonomy', dest='decoy_virus_taxonomy_fp', metavar='FILEPATH', type=Path,
+                        default=db_root_decoys / 'Decoy_viruses_host_tax.tsv',
                         help="Path to tab-delimited decoy virus host taxonomy mapping file.")
 
     legacy.add_argument('--archaea-host-dir', dest='archaea_host_dir', metavar='DIRPATH', type=Path,
@@ -293,6 +301,14 @@ if __name__ == "__main__":
     # Set up logger
     logger = setup_logger(args.verbosity)
 
+    # Validate user supplied options
+    # TODO Handle compressed files from user...
+    use_decoy = False
+    if not args.decoy_virus_taxonomy_fp.exists() or not args.decoy_virus_taxonomy_fp.exists():
+        logger.warning(f'User supplied file ({args.decoy_virus_taxonomy_fp}) or directory {args.decoy_virus_dir} does '
+                       f'not exist, will use built-in.')
+        use_decoy = True
+
     logger.info(f'The following parameters were specified:\n'
                 f'Paths\n'
                 f'\tVirus nucleotide file: {args.virus_fp}\n'
@@ -315,15 +331,19 @@ if __name__ == "__main__":
     cpu_count = psutil.cpu_count(logical=True)  # str for subprocess typeerror
     logging.info(f'There are {cpu_count} CPUs identified. If this is incorrect, you should set them with --threads.')
 
-    # Load resources
-    with resources.path('data', 'tRNAs') as tRNAs_path:
-        db_root_trna = Path(tRNAs_path)
-    with resources.path('data', 'decoy_viruses') as decoy_viruses_path:
-        db_root_decoys = Path(decoy_viruses_path)
-
     # Create output directory
     output_dir = check_and_create_dir(args.output_dir)
     logger.info(f'Created VirMatcher output directory: {output_dir}')
+
+    # Load resources
+    with resources.path('data', 'tRNAs') as tRNAs_path:
+        db_root_trna = Path(tRNAs_path)
+
+    if use_decoy:
+        decoy_virus_taxonomy_fp = db_root_decoys / 'Decoy_viruses_host_tax.tsv'
+
+        decoy_virus_dir = output_dir / 'tmp_decoy_viruses'
+        shutil.unpack_archive(db_root_decoys / 'Decoy_viral_genomes.tar.gz', decoy_virus_dir)
 
     # Refactor entire front end, assuming we're using GTDB-Tk, fall back to user-supplied if they like the old ways
     domains = {'Archaea', 'Bacteria'}  # Set this now
@@ -358,18 +378,8 @@ if __name__ == "__main__":
         gtdbtk_dataframe = process_gtdbtk_outputs(gtdb_tk_dir)
         archaea_hostdir, archaea_taxon, bacteria_hostdir, bacteria_taxon = process_gtdbtk(gtdb_tk_in_dir,
                                                                                           output_dir,
-                                                                                          gtdbtk_dataframe)
-
-    try:
-        decoy_virus_taxonomy_fp = args.decoy_virus_taxonomy_fp.resolve()
-        decoy_virus_dir = args.decoy_virus_dir.resolve()
-
-    except TypeError:  # Doesn't exist, NoneType
-        logger.warning(f'No decoy virus taxonomy OR directory found, will use backup.')
-        decoy_virus_taxonomy_fp = db_root_decoys / 'Decoy_viruses_host_tax.tsv'
-
-        decoy_virus_dir = output_dir / 'tmp_decoy_viruses'
-        shutil.unpack_archive(db_root_decoys / 'Decoy_viral_genomes.tar.gz', decoy_virus_dir)
+                                                                                          gtdbtk_dataframe,
+                                                                                          args.clean_hosts)
 
     # Re-organized virus section. Originally, viruses were handled in Archaea, and then alluded to in Bacteria
     virus_dir = output_dir / 'Virus_files'
