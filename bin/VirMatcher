@@ -71,6 +71,7 @@ def check_and_create_dir(dir_path: Path):
         Path: The directory path.
     """
     try:
+        # TODO Exit out if any fails
         # Check if the path exists
         if dir_path.exists():
             # Warn if the path is a file instead of a directory
@@ -98,6 +99,24 @@ def check_and_create_dir(dir_path: Path):
     return dir_path
 
 
+def validate_dir(dir_path: Path):
+    """
+    Ensures that a given path is a directory.
+    :param dir_path:
+    :return:
+    """
+
+    if not dir_path.exists():
+        logger.warning(f'The path ({dir_path}) does not exist')
+        return False
+
+    if not dir_path.is_dir():
+        logger.error(f'The path ({dir_path}) is not a directory')
+        return False
+
+    return True
+
+
 def process_gtdbtk_outputs(gtdbtk_dir: Path):
     """
     :param gtdbtk_dir: (Previously used) output folder for GTDB-Tk results, a bit of a misnomer
@@ -111,7 +130,7 @@ def process_gtdbtk_outputs(gtdbtk_dir: Path):
 
     gtdbtk_dfs = []
     for gtdbtk_fp in gtdbtk_fps:
-        gtdbtk_domain = gtdbtk_fp.name.split(".")[1]
+        gtdbtk_domain = gtdbtk_fp.stem
         if not gtdbtk_fp.is_file():
             logger.warning(f'GTDB-Tk {gtdbtk_domain} not found. This may be fine if there is only one domain identified.')
         else:
@@ -201,55 +220,54 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="VirMatcher")
 
-    options = parser.add_argument_group('Input and Outputs')
+    io = parser.add_argument_group('Input and Outputs')
 
-    options.add_argument('--virus-fp', dest='virus_fp', metavar='FILEPATH', type=Path,
-                         help="Path to FASTA-formatted, nucleotide sequence file of viruses.")
+    io.add_argument('--virus-fp', dest='virus_fp', metavar='FILEPATH', type=Path,
+                    help="Path to FASTA-formatted, nucleotide sequence file of viruses.")
 
-    options.add_argument('--archaea-host-dir', dest='archaea_host_dir', metavar='DIRPATH', type=Path,
-                         help="Directory path to potential archaeal hosts. Each potential host must be in its own "
-                              "FASTA-formatted nucleotide sequence file.")
+    io.add_argument('--gtdbtk-in-dir', dest='gtdb_tk_in_dir', metavar='DIRPATH', type=Path,
+                    help="Directory to GTDB-TK input directory. This should be a directory with individual genomes"
+                         "in FASTA format.")
 
-    options.add_argument('--archaea-taxonomy', dest='archaea_taxonomy_fp', metavar='FILEPATH', type=Path,
-                         help="Path to tab-delimited archaeal host taxonomy mapping file.")
+    io.add_argument('--gtdbtk-out-dir', dest='gtdb_tk_dir', metavar='DIRPATH', type=Path,
+                    help="Directory to GTDB-TK output directory.")
 
-    options.add_argument('--bacteria-host-dir', dest='bacteria_host_dir', metavar='DIRPATH', type=Path,
-                         help="Directory path to potential bacterial hosts. Each potential host must be in its own "
-                              "FASTA-formatted nucleotide sequence file.")
+    io.add_argument('-o', '--output-dir', dest='output_dir', metavar='DIRPATH', type=Path,
+                    help="Output filepath of extracted regions in FASTA-format.")
 
-    options.add_argument('--bacteria-taxonomy', dest='bacteria_taxonomy_fp', metavar='FILEPATH', type=Path,
-                         help="Path to tab-delimited bacterial host taxonomy mapping file.")
+    options = parser.add_argument_group('Additional Options')
 
-    options.add_argument('--decoy-virus-dir', dest='decoy_virus_dir', metavar='DIRPATH', type=Path,
-                         help="Directory path to decoy viruses.")
+    options.add_argument('-t', '--threads', dest='cpu_count', default=psutil.cpu_count(logical=False))
 
-    options.add_argument('--decoy-virus-taxonomy', dest='decoy_virus_taxonomy_fp', metavar='FILEPATH', type=Path,
-                         help="Path to tab-delimited decoy virus host taxonomy mapping file.")
+    options.add_argument('-p', '--python-aggregator', dest='python_aggregator', action='store_true',
+                         help="Enable the use of the python version of the R script aggregator. EXPERIMENTAL!!!")
 
-    options.add_argument('-o', '--output-dir', dest='output_dir', metavar='DIRPATH', type=Path,
-                         help="Output filepath of extracted regions in FASTA-format.")
+    options.add_argument('-v', '--verbosity', action='count', dest='verbosity', default=2,
+                         help="Increase verbosity level (-v for WARNING, -vv for INFO, -vvv for DEBUG).")
 
-    others = parser.add_argument_group('Additional Options')
+    options.add_argument('--version', action='version', version=f'%(prog)s {pkg_version}')
 
-    others.add_argument('--preparer', dest='preparer', action='store_true',
-                        help="Enable parsing GTDB-Tk taxonomy automatically, allowing the user to avoid needing to "
-                             "manually build the files/folders and taxonomy files. EXPERIMENTAL!")
+    legacy = parser.add_argument_group('Legacy Options')
 
-    options.add_argument('--gtdbtk-out-dir', dest='gtdb_tk_dir', metavar='DIRPATH', type=Path,
-                         help="Directory to GTDB-TK output directory. ONLY ENABLED IF --preparer")
+    legacy.add_argument('--decoy-virus-dir', dest='decoy_virus_dir', metavar='DIRPATH', type=Path,
+                        help="Directory path to decoy viruses.")
 
-    options.add_argument('--gtdbtk-in-dir', dest='gtdb_tk_in_dir', metavar='DIRPATH', type=Path,
-                         help="Directory to GTDB-TK input directory. ONLY ENABLED IF --preparer")
+    legacy.add_argument('--decoy-virus-taxonomy', dest='decoy_virus_taxonomy_fp', metavar='FILEPATH', type=Path,
+                        help="Path to tab-delimited decoy virus host taxonomy mapping file.")
 
-    others.add_argument('-t', '--threads', dest='cpu_count', default=psutil.cpu_count(logical=False))
+    legacy.add_argument('--archaea-host-dir', dest='archaea_host_dir', metavar='DIRPATH', type=Path,
+                        help="Directory path to potential archaeal hosts. Each potential host must be in its own "
+                             "FASTA-formatted nucleotide sequence file.")
 
-    others.add_argument('-p', '--python-aggregator', dest='python_aggregator', action='store_true',
-                        help="Enable the use of the python version of the R script aggregator. EXPERIMENTAL!!!")
+    legacy.add_argument('--archaea-taxonomy', dest='archaea_taxonomy_fp', metavar='FILEPATH', type=Path,
+                        help="Path to tab-delimited archaeal host taxonomy mapping file.")
 
-    others.add_argument('-v', '--verbosity', action='count', dest='verbosity', default=2,
-                        help="Increase verbosity level (-v for WARNING, -vv for INFO, -vvv for DEBUG).")
+    legacy.add_argument('--bacteria-host-dir', dest='bacteria_host_dir', metavar='DIRPATH', type=Path,
+                        help="Directory path to potential bacterial hosts. Each potential host must be in its own "
+                             "FASTA-formatted nucleotide sequence file.")
 
-    others.add_argument('--version', action='version', version=f'%(prog)s {pkg_version}')
+    legacy.add_argument('--bacteria-taxonomy', dest='bacteria_taxonomy_fp', metavar='FILEPATH', type=Path,
+                        help="Path to tab-delimited bacterial host taxonomy mapping file.")
 
     args = parser.parse_args()
 
@@ -276,19 +294,20 @@ if __name__ == "__main__":
     logger.info(f'The following parameters were specified:\n'
                 f'Paths\n'
                 f'\tVirus nucleotide file: {args.virus_fp}\n'
+                f'\tOutput directory: {args.output_dir}\n'
+                f'\tGTDB-TK output directory: {args.gtdb_tk_dir}\n'
+                f'\tGTDB-TK input directory: {args.gtdb_tk_in_dir}\n'
+                f'Legacy options\n'
                 f'\tArchaea host directory: {args.archaea_host_dir}\n'
                 f'\tArchaea taxonomy file: {args.archaea_taxonomy_fp}\n'
                 f'\tBacteria host directory: {args.bacteria_host_dir}\n'
                 f'\tBacteria taxonomy file: {args.bacteria_taxonomy_fp}\n'
                 f'\tDecoy virus directory: {args.decoy_virus_dir}\n'
                 f'\tDecoy virux taxonomy file: {args.decoy_virus_taxonomy_fp}\n'
-                f'\tOutput directory: {args.output_dir}\n'
-                f'\tGTDB-TK output directory: {args.gtdb_tk_dir}\n'
-                f'\tGTDB-TK input directory: {args.gtdb_tk_in_dir}\n'
-                f'Options:\n'
+                f'Additional Options:\n'
                 f'\tThreads identified: {args.cpu_count}\n'
-                f'\tPreparer enabled: {args.preparer}\n'
                 f'\tEnable python aggregator: {args.python_aggregator}\n'
+                f'\tVerbosity level: {args.verbosity}\n'
                 )
 
     cpu_count = psutil.cpu_count(logical=True)  # str for subprocess typeerror
@@ -304,63 +323,44 @@ if __name__ == "__main__":
     output_dir = check_and_create_dir(args.output_dir)
     logger.info(f'Created VirMatcher output directory: {output_dir}')
 
+    # Refactor entire front end, assuming we're using GTDB-Tk, fall back to user-supplied if they like the old ways
     domains = {'Archaea', 'Bacteria'}  # Set this now
 
-    if args.preparer:
+    gtdb_tk_in_dir = args.gtdb_tk_in_dir
+    gtdb_tk_dir = args.gtdb_tk_dir
 
+    # Need to have EITHER a GTDB-Tk directory (w/ Archaea|Bacteria) OR user-supplied
+    if not validate_dir(gtdb_tk_in_dir):
+        logger.error(f'Unable to validate {gtdb_tk_in_dir}, this needs to be a directory containing single genomes in '
+                     f'multi-FASTA format (multiple contigs per file, or one genome per file).')
+        exit(1)
+
+    if not validate_dir(gtdb_tk_dir):  # No GTDB-Tk directory, falling back to user
+        try:
+            bacteria_taxon = args.bacteria_taxonomy_fp.resolve()
+            bacteria_hostdir = args.bacteria_host_dir.resolve()
+
+        except TypeError:  # NoneType
+            domains = domains.discard('Bacteria')
+
+        try:
+            archaea_taxon = args.archaea_taxonomy_fp.resolve()
+            archaea_hostdir = args.archaea_host_dir.resolve()
+
+        except TypeError:  # NoneType
+            domains = domains.discard('Archaea')
+
+    else:
         logger.info('Parsing GTDB-Tk output...')
 
-        gtdb_tk_dir = args.gtdb_tk_dir
-
-        if not gtdb_tk_dir.exists():
-            logger.error(f'The directory ({gtdb_tk_dir}) does not exist. Please provide a directory path to GTDB-Tk.')
-            exit(1)
-
-        if not gtdb_tk_dir.is_dir():
-            logger.error('This isn\'t a directory.')
-            exit(1)
-
-        gtdb_tk_in_dir = args.gtdb_tk_in_dir
-
-        if not gtdb_tk_in_dir.exists():
-            logger.error(f'The directory ({gtdb_tk_in_dir}) does not exist. Please provide a directory path to GTDB-Tk.')
-            exit(1)
-
-        if not gtdb_tk_in_dir.is_dir():
-            logger.error('This isn\'t a directory.')
-            exit(1)
-
         gtdbtk_dataframe = process_gtdbtk_outputs(gtdb_tk_dir)
-
         archaea_hostdir, archaea_taxon, bacteria_hostdir, bacteria_taxon = process_gtdbtk(gtdb_tk_in_dir,
                                                                                           output_dir,
                                                                                           gtdbtk_dataframe)
 
-        if not archaea_taxon.exists():
-            domains = domains - {'Archaea'}
-
-        if not bacteria_taxon.exists():
-            domains = domains - {'Bacteria'}
-
-    else:
-
-        try:
-            bacteria_taxon = os.path.abspath(args.bacteria_taxonomy_fp)
-            bacteria_hostdir = os.path.abspath(args.bacteria_host_dir)
-
-        except TypeError:  # NoneType
-            domains = domains - {'Bacteria'}
-
-        try:
-            archaea_taxon = os.path.abspath(args.archaea_taxonomy_fp)
-            archaea_hostdir = os.path.abspath(args.archaea_host_dir)
-
-        except TypeError:  # NoneType
-            domains = domains - {'Archaea'}
-
     try:
-        decoy_virus_taxonomy_fp = os.path.abspath(args.decoy_virus_taxonomy_fp)
-        decoy_virus_dir = os.path.abspath(args.decoy_virus_dir)
+        decoy_virus_taxonomy_fp = args.decoy_virus_taxonomy_fp.resolve()
+        decoy_virus_dir = args.decoy_virus_dir.resolve()
 
     except TypeError:  # Doesn't exist, NoneType
         logger.warning(f'No decoy virus taxonomy OR directory found, will use backup.')
