@@ -393,31 +393,39 @@ if __name__ == "__main__":
 
     # Original code copied user viruses to temp, removed sequence dups, reformatted to fastawrap=80
     # Created a map between "Virus_0000x" and sequence IDs, reversed the mapping, then renamed the viruses to a new file
+
     viruses_fp = virus_dir / 'Viruses.fna'
+    if viruses_fp.exists() and viruses.stat().st_size > 0:
+        logger.warning(f'Identified Viruses.fna in the virus directory. This is fine if you\'r re-running an analysis, '
+                       f'but if there was an issue with the run, you should run VirMatcher in a fresh directory. The '
+                       f'Viruses.fna file is synced with downstream virus predictions, so if this file changes, then '
+                       f'the pairing will no longer be valid, resulting in erroneous results.')
 
-    sequence_ids = {}
-    records_to_write = []
-    with open(args.virus_fp, 'r') as virus_fh:
-        for record in SeqIO.parse(virus_fh, 'fasta'):
-            if record.id not in sequence_ids.values():
-                # Build in mapping during the initial write
-                sequences = len(sequence_ids) + 1
-                sequence_id = f'Virus_{sequences:06}'
+    else:
 
-                sequence_ids[sequence_id] = record.id
+        sequence_ids = {}
+        records_to_write = []
+        with open(args.virus_fp, 'r') as virus_fh:
+            for record in SeqIO.parse(virus_fh, 'fasta'):
+                if record.id not in sequence_ids.values():
+                    # Build in mapping during the initial write
+                    sequences = len(sequence_ids) + 1
+                    sequence_id = f'Virus_{sequences:06}'
 
-                # Update record to use new naming scheme
-                record.id = sequence_id
-                record.description = ''
+                    sequence_ids[sequence_id] = record.id
 
-                # Save
-                records_to_write.append(record)
+                    # Update record to use new naming scheme
+                    record.id = sequence_id
+                    record.description = ''
 
-                tmp_fp = viruses_dir / f'{sequence_id}.fasta'
-                SeqIO.write([record], tmp_fp, 'fasta')
+                    # Save
+                    records_to_write.append(record)
 
-    # Write
-    SeqIO.write(records_to_write, viruses_fp, 'fasta')  # wrap=None
+                    tmp_fp = viruses_dir / f'{sequence_id}.fasta'
+                    SeqIO.write([record], tmp_fp, 'fasta')
+
+        # Write
+        SeqIO.write(records_to_write, viruses_fp, 'fasta')  # wrap=None
 
     all_host_mapping_dfs = []
 
