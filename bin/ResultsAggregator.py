@@ -236,7 +236,7 @@ columns_to_use = [set(df.columns.tolist()) for df in dfs_to_use]
 #           set(trna_subset_df.columns.tolist()) | set(wish_df.columns.tolist())
 columns = set().union(*columns_to_use)
 
-final_df = pd.DataFrame(index=indexes, columns=columns)
+final_df = pd.DataFrame(index=list(indexes), columns=list(columns))
 
 for df_to_use in dfs_to_use:
     final_df.update(df_to_use)
