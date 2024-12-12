@@ -130,7 +130,7 @@ def process_gtdbtk_outputs(gtdbtk_dir: Path):
 
     gtdbtk_dfs = []
     for gtdbtk_fp in gtdbtk_fps:
-        gtdbtk_domain = gtdbtk_fp.stem
+        gtdbtk_domain = gtdbtk_fp.name.split('.')[1]
         if not gtdbtk_fp.is_file():
             logger.warning(f'GTDB-Tk {gtdbtk_domain} not found. This may be fine if there is only one domain identified.')
         else:
@@ -144,6 +144,7 @@ def process_gtdbtk_outputs(gtdbtk_dir: Path):
     if not gtdbtk_dfs:  # It can't be anything other than 0-2
         logger.error('ERROR: No genomes were identified by GTDB-Tk (parsed by VirMatcher) as having taxonomy.')
         exit(1)
+
     gtdbtk_df = pd.concat(gtdbtk_dfs, ignore_index=True)
 
     return gtdbtk_df
@@ -230,7 +231,8 @@ if __name__ == "__main__":
                          "in FASTA format.")
 
     io.add_argument('--gtdbtk-out-dir', dest='gtdb_tk_dir', metavar='DIRPATH', type=Path,
-                    help="Directory to GTDB-TK output directory.")
+                    help="Directory to GTDB-TK output directory. This directory needs to contain the file(s): "
+                         "gtdbtk.*.summary.tsv")
 
     io.add_argument('-o', '--output-dir', dest='output_dir', metavar='DIRPATH', type=Path,
                     help="Output filepath of extracted regions in FASTA-format.")
