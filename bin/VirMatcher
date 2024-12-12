@@ -152,7 +152,7 @@ def process_gtdbtk_outputs(gtdbtk_dir: Path):
     return gtdbtk_df
 
 
-def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(), clean_hosts: bool):
+def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(), keep_host: bool):
     """
     Convert the GTDB-Tk pd.DataFrame() and host files into the appropriate archaea/bacteria folder with taxonomy
     suitably formatted for VirMatcher
@@ -214,7 +214,7 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
         bac_df = pd.DataFrame().from_dict(bac_data, orient='index')
         bac_df.to_csv(bac_taxonomy_fp, sep='\t', index=False, header=False)
 
-    if clean_hosts:
+    if not keep_host:
         logger.info(f'Removing previous host file(s) to limit disk space usage.')
         shutil.rmtree(host_dir)
 
@@ -379,7 +379,7 @@ if __name__ == "__main__":
         archaea_hostdir, archaea_taxon, bacteria_hostdir, bacteria_taxon = process_gtdbtk(gtdb_tk_in_dir,
                                                                                           output_dir,
                                                                                           gtdbtk_dataframe,
-                                                                                          args.clean_hosts)
+                                                                                          args.keep_hosts)
 
     # Re-organized virus section. Originally, viruses were handled in Archaea, and then alluded to in Bacteria
     virus_dir = output_dir / 'Virus_files'
