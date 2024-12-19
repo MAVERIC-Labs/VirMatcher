@@ -8,15 +8,17 @@ import shutil
 import subprocess
 from glob import glob
 import pandas as pd
-import importlib.resources as resources
+from importlib.resources import files, as_file
 from importlib.metadata import version
 import psutil
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import SeqFeature, FeatureLocation
 from tqdm import tqdm
-from pathlib import Path, PurePath, PosixPath
+from pathlib import Path
 import logging
+
+mp.set_start_method('fork', force=True)  # MacOS compliant for tRNAscan-SE
 
 pkg_version = version("VirMatcher")
 
@@ -27,7 +29,7 @@ pd.set_option('display.width', 1000)
 
 # TODO make BLASTDB function
 # TODO run BLAST function
-with resources.path('data', 'decoy_viruses') as decoy_viruses_path:
+with as_file(files('data').joinpath('decoy_viruses')) as decoy_viruses_path:
     db_root_decoys = Path(decoy_viruses_path)
 
 
@@ -189,7 +191,8 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
 
             # No way to know if existing file is complete
             # py3.9!
-            shutil.move(genome_fp, arc_dir / f'{genome}.fasta')  # Full path = overwrite
+            # shutil.move(genome_fp, arc_dir / f'{genome}.fasta')  # Full path = overwrite
+            shutil.copy2(genome_fp, arc_dir / f'{genome}.fasta')  # Full path = overwrite
 
         elif domain == 'bac120':
 
@@ -198,7 +201,8 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
                                 }
             genome_fp = host_dir / f'{genome}.fasta'
 
-            shutil.move(genome_fp, bac_dir / f'{genome}.fasta')
+            # shutil.move(genome_fp, bac_dir / f'{genome}.fasta')
+            shutil.copy2(genome_fp, bac_dir / f'{genome}.fasta')
 
         else:
             raise ValueError(f'Parsing error of GTDB-Tk aggregated taxonomy. Domain {domain} does not exist.')
@@ -339,7 +343,7 @@ if __name__ == "__main__":
     logger.info(f'Created VirMatcher output directory: {output_dir}')
 
     # Load resources
-    with resources.path('data', 'tRNAs') as tRNAs_path:
+    with as_file(files('data').joinpath('tRNAs')) as tRNAs_path:
         db_root_trna = Path(tRNAs_path)
 
     if use_decoy:
@@ -395,7 +399,7 @@ if __name__ == "__main__":
     # Created a map between "Virus_0000x" and sequence IDs, reversed the mapping, then renamed the viruses to a new file
 
     viruses_fp = virus_dir / 'Viruses.fna'
-    if viruses_fp.exists() and viruses.stat().st_size > 0:
+    if viruses_fp.exists() and viruses_fp.stat().st_size > 0:
         logger.warning(f'Identified Viruses.fna in the virus directory. This is fine if you\'r re-running an analysis, '
                        f'but if there was an issue with the run, you should run VirMatcher in a fresh directory. The '
                        f'Viruses.fna file is synced with downstream virus predictions, so if this file changes, then '
@@ -578,7 +582,7 @@ if __name__ == "__main__":
 
             if len(host_db_fps) != 3:
                 makeblastdb_cmd = ['makeblastdb', '-in', hosts_fp, '-dbtype', 'nucl', '-out', host_db_fp]
-                execute(makeblastdb_cmd)
+                execute(makeblastdb_cmd, silent=True)
 
             # Run BLAST
             blast_outfmt = '6 qseqid sseqid pident length qlen slen qstart qend sstart send evalue bitscore'
