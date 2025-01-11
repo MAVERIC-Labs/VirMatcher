@@ -40,17 +40,18 @@ def execute(command: list, silent=False):
     :return: Response from command
     """
     logger.info(f'Running command: {command}')
-    command = [str(c) if not isinstance(c, (str, Path)) else c for c in command]
+    command = [str(c) if isinstance(c, Path) else c for c in command]
 
     try:
         if silent:
-            res = subprocess.run(command, shell=False, encoding='utf-8', check=True, stdout=subprocess.DEVNULL,
+            res = subprocess.run(command, shell=False, encoding='utf-8', check=True,
+                                 stdout=subprocess.DEVNULL,
                                  stderr=subprocess.PIPE)
         else:
             res = subprocess.run(command, shell=False, encoding='utf-8', check=True)
 
     except subprocess.CalledProcessError as e:
-        logger.error(f'Error running command: {" ".join(command)}. The error message was:\n{e.stderr}')
+        logger.error(f'Error running command: {" ".join(map(str, command))}. The error message was:\n{e.stderr}')
         exit(1)
 
     return res
@@ -154,7 +155,7 @@ def process_gtdbtk_outputs(gtdbtk_dir: Path):
     return gtdbtk_df
 
 
-def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(), keep_host: bool):
+def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(), remove_host: bool):
     """
     Convert the GTDB-Tk pd.DataFrame() and host files into the appropriate archaea/bacteria folder with taxonomy
     suitably formatted for VirMatcher
@@ -162,6 +163,7 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
     :param host_dir: Directory path to host file(s)
     :param results_folder: Output directory
     :param taxon_df: pd.DataFrame() with genus and domain columns
+    :param remove_host: Remove host files
     :return:
     """
 
@@ -191,7 +193,6 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
 
             # No way to know if existing file is complete
             # py3.9!
-            # shutil.move(genome_fp, arc_dir / f'{genome}.fasta')  # Full path = overwrite
             shutil.copy2(genome_fp, arc_dir / f'{genome}.fasta')  # Full path = overwrite
 
         elif domain == 'bac120':
@@ -201,7 +202,6 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
                                 }
             genome_fp = host_dir / f'{genome}.fasta'
 
-            # shutil.move(genome_fp, bac_dir / f'{genome}.fasta')
             shutil.copy2(genome_fp, bac_dir / f'{genome}.fasta')
 
         else:
@@ -218,7 +218,7 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
         bac_df = pd.DataFrame().from_dict(bac_data, orient='index')
         bac_df.to_csv(bac_taxonomy_fp, sep='\t', index=False, header=False)
 
-    if not keep_host:
+    if remove_host:
         logger.info(f'Removing previous host file(s) to limit disk space usage.')
         shutil.rmtree(host_dir)
 
@@ -246,8 +246,8 @@ if __name__ == "__main__":
 
     options = parser.add_argument_group('Additional Options')
 
-    options.add_argument('--keep-hosts', dest='keep_hosts', action='store_true', default=False,
-                         help="Keep host file(s) in archaea/bacteria folder.")
+    options.add_argument('--remove-hosts', dest='remove_hosts', action='store_true', default=False,
+                         help="Remove host file(s) in archaea/bacteria folder.")
 
     options.add_argument('-t', '--threads', dest='cpu_count', default=psutil.cpu_count(logical=False))
 
@@ -386,7 +386,7 @@ if __name__ == "__main__":
         archaea_hostdir, archaea_taxon, bacteria_hostdir, bacteria_taxon = process_gtdbtk(gtdb_tk_in_dir,
                                                                                           output_dir,
                                                                                           gtdbtk_dataframe,
-                                                                                          args.keep_hosts)
+                                                                                          args.remove_hosts)
 
     # Re-organized virus section. Originally, viruses were handled in Archaea, and then alluded to in Bacteria
     virus_dir = output_dir / 'Virus_files'
