@@ -1,7 +1,7 @@
 import setuptools
 
 setuptools.setup(name='VirMatcher',
-                 version='0.4.22',
+                 version='0.4.23',
                  description='VirMatcher',
                  url='https://bitbucket.org/MAVERIClab/VirMatcher',
                  author=['Benjamin Bolduc', 'Ahmed Zayed'],

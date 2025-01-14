@@ -40,7 +40,7 @@ def execute(command: list, silent=False):
     :return: Response from command
     """
     logger.info(f'Running command: {command}')
-    command = [str(c) if isinstance(c, Path) else c for c in command]
+    command = [str(c) if isinstance(c, (Path, int)) else c for c in command]
 
     try:
         if silent:
