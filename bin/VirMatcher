@@ -46,7 +46,7 @@ def execute(command: list, silent=False):
         if silent:
             res = subprocess.run(command, shell=False, encoding='utf-8', check=True,
                                  stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.PIPE)
+                                 stderr=subprocess.DEVNULL)  # tRNAscanSE writes "results" to stderr
         else:
             res = subprocess.run(command, shell=False, encoding='utf-8', check=True)
 
@@ -815,7 +815,7 @@ if __name__ == "__main__":
             check_and_create_dir(trna_viruses_dir)
 
             for masked_virus in masked_viruses:
-                tmp_fp = trna_viruses_dir / f'{sequence_id}.fasta'
+                tmp_fp = trna_viruses_dir / f'{masked_virus.id}.fasta'
                 SeqIO.write([masked_virus], tmp_fp, 'fasta')
 
             # Now, FINALLY, run WIsH
