@@ -406,7 +406,7 @@ if __name__ == "__main__":
                        f'the pairing will no longer be valid, resulting in erroneous results.')
 
         # Still need to parse the viruses file in case restarting
-        sequences_ids = {}
+        sequence_ids = {}
         with open(args.virus_fp, 'r') as virus_fh:
             for record in SeqIO.parse(virus_fh, 'fasta'):
                 if record.id not in sequence_ids.values():
