@@ -128,16 +128,25 @@ def process_gtdbtk_outputs(gtdbtk_dir: Path):
     """
 
     gtdbtk_fns = ['gtdbtk.ar122.summary.tsv',
-                  'gtdbtk.bac120.summary.tsv'
+                  'gtdbtk.bac120.summary.tsv',
+                  'gtdbtk.ar53.summary.tsv',  # Updated
                   ]
 
     gtdbtk_fps = [gtdbtk_dir / gtdbtk_fn for gtdbtk_fn in gtdbtk_fns]
 
     gtdbtk_dfs = []
+    seen_domains = set()
     for gtdbtk_fp in gtdbtk_fps:
         gtdbtk_domain = gtdbtk_fp.name.split('.')[1]
-        if not gtdbtk_fp.is_file():
-            logger.warning(f'GTDB-Tk {gtdbtk_domain} not found. This may be fine if there is only one domain identified.')
+        if gtdbtk_domain not in seen_domains:
+            seen_domains.add(gtdbtk_domain)
+        else:
+            logger.warning(f'GTDB-Tk {gtdbtk_domain} previously detected. Did you generate multiple GTDB-Tk results?')
+
+        if not gtdbtk_fp.exists():
+            logger.warning(
+                f'GTDB-Tk {gtdbtk_domain} not found. This may be fine if there is only one domain identified or one '
+                f'of the DB versions has already been processed.')
         else:
             # Just need taxonomy
             gtdbtk_df = pd.read_csv(gtdbtk_fp, header=0, index_col=False, sep='\t', encoding='utf-8')
@@ -184,7 +193,7 @@ def process_gtdbtk(host_dir: Path, results_folder: Path, taxon_df: pd.DataFrame(
         genome = taxonomy_s['user_genome']
         genus = taxonomy_s['genus']
 
-        if domain == 'ar122':
+        if domain in ['ar53', 'ar122']:
 
             arc_data[genome] = {'genome': genome,
                                 'genus': genus
