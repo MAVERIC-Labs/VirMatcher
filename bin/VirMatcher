@@ -259,7 +259,8 @@ if __name__ == "__main__":
     options.add_argument('--remove-hosts', dest='remove_hosts', action='store_true', default=False,
                          help="Remove host file(s) in archaea/bacteria folder.")
 
-    options.add_argument('-t', '--threads', dest='cpu_count', default=psutil.cpu_count(logical=False))
+    options.add_argument('-t', '--threads', dest='cpu_count', default=psutil.cpu_count(logical=False),
+                         type=int)
 
     options.add_argument('-p', '--python-aggregator', dest='python_aggregator', action='store_true',
                          help="Enable the use of the python version of the R script aggregator. EXPERIMENTAL!!!")
@@ -345,7 +346,7 @@ if __name__ == "__main__":
                 f'\tVerbosity level: {args.verbosity}\n'
                 )
 
-    cpu_count = psutil.cpu_count(logical=True)  # str for subprocess typeerror
+    cpu_count = args.cpu_count  # str for subprocess typeerror
     logging.info(f'There are {cpu_count} CPUs identified. If this is incorrect, you should set them with --threads.')
 
     # Create output directory
@@ -907,13 +908,14 @@ if __name__ == "__main__":
                                 shutil.copy(host_contigs_fp, agg_host_files_dir)
 
                     # Hmmm, does WIsH enforce everything in the directory it's run from?
-                    os.chdir(results_dir)
+                    # os.chdir(results_dir)
 
                     # Build the models
                     # WIsH -c build -t ${THREADS2} -g ../temp/Host_files_current_${CHUNK} -m ../temp/Host_modelDir_${CHUNK}
                     # existing_host_model_fps = glob(os.path.join(agg_host_model_dir, 'Host_*.mm'), recursive=False)  # from taxa_dir
                     existing_host_model_fps = list(agg_host_model_dir.glob('Host_*.mm'))
                     if len(existing_host_model_fps) != host_contigs_num:
+
                         wish_build_cmd = ['WIsH', '-c', 'build', '-t', cpu_count, '-g', agg_host_files_dir,
                                           '-m', agg_host_model_dir]
                         execute(wish_build_cmd)
